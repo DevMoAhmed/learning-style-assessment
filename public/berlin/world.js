@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 
 const A = "./assets/";
 export const isTouch = matchMedia("(pointer: coarse)").matches;
@@ -172,9 +173,49 @@ function nameTag(text, color = "#4f46e5") {
   return s;
 }
 
-// ---------- people (placeholder figures until a character pack is chosen) ----------
+// ---------- people ----------
+// Rigged characters: Quaternius Ultimate Modular Men/Women (CC0), trimmed to Idle/Walk/Wave/Interact.
 const people = [];
-export function person({ h = 1.75, skin = "#c99272", top = "#334155", legs = "#1f2937", hair = "#2b1d14", shoes = "#1c1917", hairStyle = "short", female = false, tag = "", tagColor } = {}) {
+const charCache = new Map();
+const loadChar = (id) => { if (!charCache.has(id)) charCache.set(id, gltfLoader.loadAsync(`${A}people/${id}.glb`)); return charCache.get(id); };
+function playAct(p, name, fade = 0.3) {
+  const u = p.userData; if (!u.act || u.cur === name || !u.act[name]) return;
+  const next = u.act[name]; next.reset().setEffectiveWeight(1).fadeIn(fade).play();
+  if (u.cur) u.act[u.cur].fadeOut(fade);
+  u.cur = name;
+}
+function character(char, { h, tag, tagColor, tint = {} }) {
+  const g = new THREE.Group();
+  if (tag) { const t = nameTag(tag, tagColor); t.position.y = h + 0.28; g.add(t); }
+  g.userData = { char, talk: 0, t: Math.random() * 10, face: true };
+  people.push(g);
+  loadChar(char).then((gl) => {
+    const m = cloneSkinned(gl.scene);
+    const tinted = {};
+    m.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.frustumCulled = false;
+      const want = tint[o.material.name];
+      if (want) o.material = tinted[o.material.name] ||= (() => { const c = o.material.clone(); c.color.set(want); return c; })();
+    });
+    m.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(m), k = h / (bb.max.y - bb.min.y);
+    m.scale.multiplyScalar(k); m.position.y = -bb.min.y * k;
+    g.add(m);
+    const mixer = new THREE.AnimationMixer(m), act = {};
+    for (const c of gl.animations) act[c.name] = mixer.clipAction(c);
+    act.Wave?.setLoop(THREE.LoopOnce, 1);
+    mixer.addEventListener("finished", (e) => { if (g.userData.cur !== "Wave" || e.action !== act.Wave) return; g.userData.cur = null; playAct(g, g.userData.talk ? TALK_CLIP : "Idle"); });
+    Object.assign(g.userData, { mixer, act });
+    mixer.update(g.userData.t);
+    playAct(g, g.userData.walk ? "Walk" : "Idle", 0);
+  }).catch((e) => console.warn("character", char, e));
+  return g;
+}
+const TALK_CLIP = "Interact";
+const SCHULZ = { Skin: "#f1c9a9", Red: "#cbc6bf", LimeGreen: "#4c3a6b" }; // grey hair, plum dress
+export function person({ char, tint, h = 1.75, skin = "#c99272", top = "#334155", legs = "#1f2937", hair = "#2b1d14", shoes = "#1c1917", hairStyle = "short", female = false, tag = "", tagColor } = {}) {
+  if (char) return character(char, { h, tag, tagColor, tint });
   const g = new THREE.Group();
   const s = h / 1.75;
   const mSkin = mat(skin, { roughness: 0.6 }), mTop = mat(top, { roughness: 0.85 }), mLegs = mat(legs, { roughness: 0.9 });
@@ -218,6 +259,7 @@ function animatePeople(dt) {
   for (const p of people) {
     if (!p.visible || !p.parent?.visible) continue;
     const u = p.userData; u.t += dt;
+    if (u.char) { animateChar(p, u, dt); continue; }
     if (u.walk) {
       const w = u.walk; const a = w.pts[w.i], b = w.pts[(w.i + 1) % w.pts.length];
       const dir = new THREE.Vector3(b.x - p.position.x, 0, b.z - p.position.z);
@@ -243,6 +285,35 @@ function animatePeople(dt) {
     u.arms[1].rotation.x = talking ? -0.35 + Math.sin(u.t * 5) * 0.25 : u.arms[1].rotation.x * 0.9;
     u.head.rotation.x = talking ? Math.sin(u.t * 7) * 0.05 : 0;
   }
+}
+
+function facePlayer(p, dt) {
+  if (!current || p.parent !== current.group) return;
+  const dx = player.pos.x - p.position.x, dz = player.pos.z - p.position.z;
+  if (dx * dx + dz * dz > 25) return;
+  let diff = Math.atan2(dx, dz) - p.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+  p.rotation.y += diff * Math.min(1, dt * 3);
+}
+function animateChar(p, u, dt) {
+  if (u.walk) {
+    const w = u.walk, b = w.pts[(w.i + 1) % w.pts.length];
+    const dir = new THREE.Vector3(b.x - p.position.x, 0, b.z - p.position.z);
+    if (dir.length() < 0.2) w.i = (w.i + 1) % w.pts.length;
+    else {
+      dir.normalize(); p.position.addScaledVector(dir, w.speed * dt);
+      let diff = Math.atan2(dir.x, dir.z) - p.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      p.rotation.y += diff * Math.min(1, dt * 6);
+    }
+    if (u.act) { playAct(p, "Walk"); u.act.Walk.timeScale = w.speed / 1.25; }
+  } else {
+    if (u.face) facePlayer(p, dt);
+    if (u.act) {
+      if (u.talk && !u.wasTalk && !u.waved) { u.waved = true; playAct(p, "Wave", 0.2); }
+      else if (u.cur !== "Wave") playAct(p, u.talk ? TALK_CLIP : "Idle", 0.4);
+    }
+    u.wasTalk = !!u.talk;
+  }
+  u.mixer?.update(dt);
 }
 
 // ---------- areas ----------
@@ -405,7 +476,7 @@ area("station", {
     const cols = [["#0f766e", "#111827", "#3b2416"], ["#9333ea", "#1e293b", "#a16207"], ["#b45309", "#374151", "#1c1917"], ["#334155", "#78716c", "#57534e"]];
     const paths = [[[-9, 6], [8, -12]], [[8, 6], [-9, -10]], [[-2, -15], [-2, 8]], [[9, -2], [-9, -2]]];
     paths.forEach((pts, i) => {
-      const p = person({ top: cols[i][0], legs: cols[i][1], hair: cols[i][2], female: i % 2 === 1, hairStyle: i % 2 ? "long" : "short", skin: ["#e0b89b", "#8d5a3b", "#f1c9a9", "#c99272"][i], h: 1.66 + i * 0.05 });
+      const p = person({ char: ["M_Casual_2", "W_Casual", "M_Worker", "W_Suit"][i], h: [1.78, 1.66, 1.82, 1.7][i], tint: { Skin: ["#e0b89b", "#8d5a3b", "#d9a77f", "#f1c9a9"][i] } });
       p.position.set(pts[0][0], 0, pts[0][1]);
       p.userData.walk = { pts: pts.map(([x, z]) => ({ x, z })), i: 0, speed: 1.1 + i * 0.12 };
       G.add(p);
@@ -540,7 +611,7 @@ area("street", {
     // Haus Nr. 12: west row, door column of the last west building (z ~ -3)
     const n12 = textPlane([{ t: "12", size: 0.28, weight: 800 }], { w: 0.45, h: 0.36, bg: "#1e3a8a", radius: 0.04 }); n12.position.set(-7.86, 2.75, 1.5); n12.rotation.y = Math.PI / 2; G.add(n12);
     addI(a, "schulz", -6.4, 1.2, 1.5, 2.2);
-    a.schulz = person({ female: true, h: 1.66, top: "#7c3aed", legs: "#374151", hair: "#d6d3d1", hairStyle: "bun", skin: "#f1c9a9", tag: "Frau Schulz" });
+    a.schulz = person({ char: "W_Formal", h: 1.64, tag: "Frau Schulz", tint: SCHULZ });
     a.schulz.position.set(-6.7, 0.12, 1.5); a.schulz.rotation.y = Math.PI / 2; G.add(a.schulz);
     collider(a, -6.7, 1.5, 0.5, 0.5);
     // U-Bahn exit sign at spawn
@@ -559,9 +630,9 @@ area("street", {
     await put(a, "metal_trash_can", { x: -4.9, y: 0.12, z: 8, node: "metal_trash_can" }); collider(a, -4.9, 8, 0.6, 0.6);
     for (const [x, z] of [[-7.1, -14], [-7.1, 16], [7.2, 20]]) { await put(a, "planter_box_01", { x, y: 0.12, z, ry: Math.PI / 2 }); collider(a, x, z, 0.8, 1.4); }
     // people on the street
-    const walkers = [[[-6, -30], [-6, 30]], [[6.2, 28], [6.2, -28]], [[-5.6, 20], [-5.6, -20]]];
+    const walkers = [[[-6, -30], [-6, 30]], [[6.2, 28], [6.2, -28]], [[-5.6, 20], [-5.6, -20]], [[5.6, -24], [5.6, 24]]];
     walkers.forEach((pts, i) => {
-      const p = person({ top: ["#0e7490", "#be185d", "#4d7c0f"][i], legs: ["#1f2937", "#111827", "#44403c"][i], hair: ["#1c1917", "#78350f", "#0c0a09"][i], female: i === 1, hairStyle: i === 1 ? "long" : "short", skin: ["#8d5a3b", "#f1c9a9", "#c99272"][i] });
+      const p = person({ char: ["M_Punk", "W_Worker", "M_Suit", "W_Punk"][i], h: [1.8, 1.68, 1.76, 1.65][i], tint: [{ Skin: "#f1c9a9", Red: "#2b1d14" }, { Skin: "#8d5a3b" }, { Skin: "#c99272" }, { Skin: "#e0b89b", Pink: "#3b3f58" }][i] });
       p.position.set(pts[0][0], 0.12, pts[0][1]);
       p.userData.walk = { pts: pts.map(([x, z]) => ({ x, z })), i: 0, speed: 1.0 + i * 0.15 };
       G.add(p);
@@ -636,7 +707,7 @@ area("spati", {
     collider(a, 2.4, -0.4, 1.3, 2.7);
     await put(a, "CashRegister_01", { x: 2.25, y: 1.045, z: -1.0, ry: -Math.PI / 2 });
     const simRack = textPlane([{ t: "SIM-Karten", size: 0.07 }, { t: "Prepaid ab 9,99 €", size: 0.06, color: "#1d4ed8" }], { w: 0.4, h: 0.22, bg: "#e0f2fe", fg: "#0f172a" }); simRack.position.set(2.0, 1.25, 0.4); simRack.rotation.y = -Math.PI / 2; G.add(simRack);
-    a.can = person({ top: "#166534", legs: "#1f2937", hair: "#1c1917", skin: "#b07a55", tag: "Can", tagColor: "#166534", h: 1.8 });
+    a.can = person({ char: "M_Casual_Hoodie", tag: "Can", tagColor: "#166534", h: 1.8, tint: { Skin: "#b07a55", Purple: "#14532d" } });
     a.can.position.set(2.75, 0, -0.2); a.can.rotation.y = -Math.PI / 2; G.add(a.can);
     addI(a, "can", 1.4, 1.3, -0.2, 1.7);
     addI(a, "spati_exit", 0, 1.2, 2.3, 1.1);
@@ -708,7 +779,7 @@ area("flat", {
     for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) kb.add(box(0.07, 0.05, 0.02, mat("#e2e8f0"), -0.09 + c * 0.09, 0.08 - r * 0.07, 0.055));
     const kl = textPlane([{ t: "Schlüssel", size: 0.04 }], { w: 0.3, h: 0.07, bg: "#0f172a" }); kl.position.set(0, 0.18, 0.056); kb.add(kl);
     addI(a, "keybox", 2.8, 1.3, 1.3, 1.4);
-    a.schulz = person({ female: true, h: 1.66, top: "#7c3aed", legs: "#374151", hair: "#d6d3d1", hairStyle: "bun", skin: "#f1c9a9", tag: "Frau Schulz" });
+    a.schulz = person({ char: "W_Formal", h: 1.64, tag: "Frau Schulz", tint: SCHULZ });
     a.schulz.position.set(-0.9, 0, 2.2); G.add(a.schulz);
     collider(a, -0.9, 2.2, 0.5, 0.5);
     addI(a, "schulz_flat", -0.9, 1.2, 2.2, 1.6);

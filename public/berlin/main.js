@@ -1,0 +1,896 @@
+// Berlin game: story flow, panels, dialogs (scripted + Gemini), puzzles, phone, settings.
+import * as W from "./world.js";
+import * as S from "./story.js";
+import { $, esc, shuffle, dayKey } from "../engine/util.js";
+import { gradeText, keywordHits } from "../engine/grade.js";
+import { review, isDue } from "../engine/srs.js";
+import { speak, canListen, listen, listenError } from "../engine/speech.js";
+
+// ---------- save ----------
+const KEY = "berlin:save";
+const fresh = () => ({ v: 1, step: "start", name: "", xp: 0, stars: {}, f: {}, items: { water: 0, croissant: 0 }, clues: {}, words: {}, cards: {}, msgs: [], unread: 0, missions: {}, started: Date.now() });
+let P = load();
+function load() { try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return fresh(); } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch {} }
+const pref = {
+  get en() { return localStorage.getItem("berlin:en") !== "0"; },
+  get rate() { return +(localStorage.getItem("berlin:rate") || 0.9); },
+};
+const STEPS = ["start", "msg", "ticket", "validate", "ubahn", "ride", "shop", "schulz", "escape", "done"];
+const before = (s) => STEPS.indexOf(P.step) < STEPS.indexOf(s);
+const nm = (s) => String(s).replaceAll("{name}", P.name || "Alex");
+
+// ---------- small helpers ----------
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const euro = (c) => (c / 100).toFixed(2).replace(".", ",") + " €";
+let toastT;
+function toast(msg, kind = "") {
+  const t = $("#toast");
+  t.className = "toast on " + kind;
+  t.textContent = msg;
+  clearTimeout(toastT);
+  toastT = setTimeout(() => (t.className = "toast " + kind), 2600);
+}
+// Speech never blocks the game: some browsers have no German voice or never fire "end".
+async function say(text) {
+  const max = 1500 + String(text).length * 95 / pref.rate;
+  return Promise.race([speak(text, { rate: pref.rate }), wait(max)]);
+}
+let AC;
+function tone(f, t0, dur, type = "sine", vol = 0.12) {
+  try {
+    AC ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + t0;
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + 0.05);
+  } catch {}
+}
+const sfx = {
+  good: () => { tone(660, 0, 0.14); tone(880, 0.1, 0.22); },
+  bad: () => tone(240, 0, 0.25, "triangle", 0.1),
+  coin: () => tone(1250, 0, 0.07, "square", 0.04),
+  chime: () => { tone(784, 0, 0.5, "sine", 0.16); tone(622, 0.38, 0.8, "sine", 0.16); return wait(1100); },
+  win: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.12, 0.3)),
+};
+function gain(n) { P.xp += n; save(); $("#xpN").textContent = P.xp; }
+function addWords(key) {
+  let n = 0;
+  for (const w of S.WORDS[key] || []) {
+    if (P.words[w.id]) continue;
+    P.words[w.id] = { de: w.de, en: w.en };
+    P.cards[w.id] = { box: 1, due: dayKey(), last: "", seen: 0, lapses: 0 };
+    n++;
+  }
+  save(); badge();
+  if (n) setTimeout(() => toast(`+${n} neue Wörter im Handy`, "good"), 900);
+}
+function starHtml(n) { return `<div class="stars">${[1, 2, 3].map((i) => `<i class="ti ti-star-filled ${i <= n ? "" : "off"}"></i>`).join("")}</div>`; }
+
+// ---------- panels ----------
+const COLORS = { i: "i", w: "w", g: "g", s: "s", l: "l", m: "m", ok: "ok" };
+let onPanelClose = null, panelOpen = false;
+function openPanel({ icon = "ti-info-circle", title, sub = "", color = "i", wide = false, body = "", closable = true, onClose = null, extraHead = "" }) {
+  const c = COLORS[color] || "i";
+  const card = $("#card");
+  card.className = "card" + (wide ? " wide" : "") + (pref.en ? "" : " noen");
+  card.style.cssText = `--c:var(--${c});--c2:var(--${c}2);--c3:var(--${c}3)`;
+  card.innerHTML = `<div class="ch"><div class="ci"><i class="ti ${icon}"></i></div><div><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ""}</div>${extraHead}${closable ? `<button class="x" id="px" aria-label="Schließen"><i class="ti ti-x"></i></button>` : ""}</div><div class="cb" id="pb">${body}</div>`;
+  $("#sheet").classList.remove("hidden");
+  W.player.frozen = true; panelOpen = true;
+  onPanelClose = onClose;
+  if (closable) $("#px").onclick = () => closePanel();
+  return $("#pb");
+}
+function closePanel() {
+  if (!panelOpen) return;
+  $("#sheet").classList.add("hidden");
+  panelOpen = false;
+  if (!rideMode) W.player.frozen = false;
+  speechSynthesis?.cancel();
+  const f = onPanelClose; onPanelClose = null; f?.();
+  renderGoal();
+  $("#c").focus();
+}
+$("#sheet").addEventListener("pointerdown", (e) => { if (e.target.id === "sheet" && $("#px")) closePanel(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && panelOpen && $("#px")) closePanel(); });
+
+// Multiple choice inside a panel. Resolves with the number of wrong tries.
+function mc(root, { q, en, opts, a, why = {} }, { speakQ = false } = {}) {
+  return new Promise((resolve) => {
+    const box = document.createElement("div");
+    box.innerHTML = `<div class="q">${q}</div>${en ? `<div class="en">${en}</div>` : ""}<div class="opts">${opts.map((o, i) => `<button class="opt" data-i="${i}"><i class="ti ti-circle"></i>${o}</button>`).join("")}</div><div class="fbx"></div>`;
+    root.appendChild(box);
+    if (speakQ) say(q.replace(/<[^>]+>/g, ""));
+    let wrong = 0;
+    box.querySelectorAll(".opt").forEach((b) => (b.onclick = () => {
+      const i = +b.dataset.i;
+      if (i === a) {
+        b.classList.add("right"); b.querySelector("i").className = "ti ti-circle-check";
+        box.querySelectorAll(".opt").forEach((x) => (x.disabled = true));
+        sfx.good();
+        box.querySelector(".fbx").innerHTML = `<div class="fb good"><i class="ti ti-check"></i> Richtig!</div>`;
+        setTimeout(() => resolve(wrong), 650);
+      } else {
+        wrong++; sfx.bad();
+        b.classList.add("wrong"); b.disabled = true; b.querySelector("i").className = "ti ti-arrow-back-up";
+        box.querySelector(".fbx").innerHTML = `<div class="fb warn">${why[i] || "Nicht ganz. Versuch es nochmal."}</div>`;
+      }
+    }));
+  });
+}
+
+// ---------- HUD ----------
+const LABEL = {
+  machine: ["Fahrkartenautomat", "Ticket machine"], validator: ["Fahrkarte entwerten", "Validate ticket"], ubahn_in: ["Zur U-Bahn", "Go to the U-Bahn"],
+  spati_door: ["Späti betreten", "Enter the Späti"], water: ["Wasser", "Water"], croissant: ["Croissants", "Croissants"], lemon: ["Zitronen", "Lemons"],
+  shelf: ["Regal ansehen", "Look at the shelf"], can: ["Mit Can sprechen", "Talk to Can"], spati_exit: ["Rausgehen", "Go outside"],
+  schulz: ["Mit Frau Schulz sprechen", "Talk to Frau Schulz"], note: ["Zettel lesen", "Read the note"], book: ["Buch lesen", "Read the book"],
+  clock: ["Uhr ansehen", "Look at the clock"], laptop: ["Laptop öffnen", "Open the laptop"], keybox: ["Schlüsselkasten", "Key box"],
+  schulz_flat: ["Frau Schulz fragen", "Ask Frau Schulz"], flat_door: ["Tür", "Door"],
+};
+function showPrompt(id) {
+  const p = $("#prompt"), u = $("#useBtn");
+  if (!id) { p.classList.add("hidden"); u.classList.add("hidden"); return; }
+  const [de, en] = LABEL[id] || [id, ""];
+  $("#promptT").innerHTML = `${de}${pref.en ? ` <small>${en}</small>` : ""}`;
+  $("#useT").textContent = de.split(" ")[0];
+  if (W.isTouch) u.classList.remove("hidden"); else p.classList.remove("hidden");
+}
+function objective() {
+  const a = W.currentArea();
+  switch (P.step) {
+    case "msg": return { de: "Lies die Nachricht auf deinem Handy.", en: "Read the message on your phone (top right)." };
+    case "ticket": return { de: "Kauf eine Fahrkarte am Automaten.", en: "Buy a ticket at the machine. Follow the sign „Fahrkarten“.", area: "station", target: "machine" };
+    case "validate": return { de: "Entwerte deine Fahrkarte am gelben Kasten.", en: "Validate your ticket at the yellow box.", area: "station", target: "validator" };
+    case "ubahn": return { de: "Geh zur U-Bahn: Linie U5.", en: "Go down to the U-Bahn, line U5 (blue „U“ sign).", area: "station", target: "ubahn_in" };
+    case "ride": return { de: "Hör gut zu und steig richtig aus.", en: "Listen and get off at the right stop." };
+    case "shop":
+      if (a === "spati") {
+        const miss = S.SHOP.list.find((i) => !i.atCounter && (P.items[i.id] || 0) < i.need);
+        return miss ? { de: "Nimm alles von deiner Einkaufsliste.", en: "Pick up everything on your shopping list.", list: true, area: "spati", target: miss.id }
+          : { de: "Geh zur Kasse und sprich mit Can.", en: "Go to the counter and talk to Can.", list: true, area: "spati", target: "can" };
+      }
+      return { de: "Kauf im Späti ein: links, grünes Schild.", en: "Shop at the Späti: on your left, green sign.", list: true, area: "street", target: "spati_door" };
+    case "schulz":
+      if (a === "spati") return { de: "Geh raus. Haus Nr. 12 ist gegenüber.", en: "Go outside. House no. 12 is across the street.", area: "spati", target: "spati_exit" };
+      return { de: "Triff Frau Schulz vor Haus Nr. 12.", en: "Meet Frau Schulz in front of no. 12 (other side, blue number).", area: "street", target: "schulz" };
+    case "escape": {
+      const next = !P.clues.note ? "note" : P.clues.d1 == null ? "book" : P.clues.d2 == null ? "clock" : P.clues.d3 == null ? "laptop" : "keybox";
+      const t = { note: ["Lies den Zettel auf dem Tisch.", "Read the note on the table."], book: ["Lies das Buch im Regal.", "Read the book on the shelf."], clock: ["Schau auf die Uhr an der Wand.", "Look at the clock on the wall."], laptop: ["Lies die E-Mail im Laptop.", "Read the e-mail on the laptop."], keybox: ["Öffne den Schlüsselkasten.", "Open the key box."] }[next];
+      return { de: t[0], en: t[1], area: "flat", target: next, clues: true };
+    }
+    case "done": return { de: "Kapitel 1 geschafft!", en: "Chapter 1 complete!" };
+    default: return { de: "", en: "" };
+  }
+}
+function renderGoal() {
+  const o = objective();
+  $("#goalDe").textContent = o.de;
+  $("#goalEn").textContent = pref.en ? o.en : "";
+  let list = "";
+  if (o.list) list = S.SHOP.list.map((i) => { const got = i.atCounter ? P.f.paid : (P.items[i.id] || 0) >= i.need; return `<li class="${got ? "got" : ""}"><i class="ti ${got ? "ti-square-check" : "ti-square"}"></i>${i.de}</li>`; }).join("");
+  if (o.clues) list = [["d1", "Zahl 1: Buch"], ["d2", "Zahl 2: Uhr"], ["d3", "Zahl 3: E-Mail"]].map(([k, l]) => `<li class="${P.clues[k] != null ? "got" : ""}"><i class="ti ${P.clues[k] != null ? "ti-square-check" : "ti-square"}"></i>${l}${P.clues[k] != null ? `: <b>${P.clues[k]}</b>` : ""}</li>`).join("");
+  $("#goalList").innerHTML = list;
+  if (o.target) W.markerAt(o.area, o.target); else W.setMarker(null, null);
+}
+function badge() {
+  const due = Object.values(P.cards).filter((c) => isDue(c)).length;
+  const n = P.unread || 0;
+  const b = $("#phoneBadge");
+  b.textContent = n || due || "";
+  b.classList.toggle("hidden", !(n || due));
+  b.style.background = n ? "var(--m)" : "var(--i)";
+}
+
+// ---------- joystick + buttons ----------
+function setupControls() {
+  if (W.isTouch) {
+    $("#joy").classList.remove("hidden");
+    const joy = $("#joy"), knob = $("#knob");
+    let id = null, cx = 0, cy = 0;
+    joy.addEventListener("pointerdown", (e) => { id = e.pointerId; joy.setPointerCapture(id); const r = joy.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; move(e); });
+    const move = (e) => {
+      if (e.pointerId !== id) return;
+      let dx = e.clientX - cx, dy = e.clientY - cy;
+      const d = Math.hypot(dx, dy), m = 46;
+      if (d > m) { dx = dx / d * m; dy = dy / d * m; }
+      knob.style.transform = `translate(${dx}px,${dy}px)`;
+      W.setJoystick(dx / m, dy / m);
+    };
+    joy.addEventListener("pointermove", move);
+    const end = (e) => { if (e.pointerId !== id) return; id = null; knob.style.transform = ""; W.setJoystick(0, 0); };
+    joy.addEventListener("pointerup", end); joy.addEventListener("pointercancel", end);
+    $("#useBtn").onclick = () => W.useFocus();
+  } else $("#help").classList.remove("hidden");
+  $("#phoneBtn").onclick = () => openPhone();
+  $("#setBtn").onclick = () => openSettings();
+}
+
+// ---------- loading + fades ----------
+function progress(done, total) {
+  $("#load").classList.remove("hidden");
+  $("#loadBar").style.width = Math.round((done / Math.max(1, total)) * 100) + "%";
+}
+async function go(area, opts = {}) {
+  $("#loadT").textContent = "Lade …";
+  const a = await W.goArea(area, { onProgress: progress, ...opts });
+  $("#load").classList.add("hidden");
+  renderGoal();
+  return a;
+}
+async function fadeTo(fn) {
+  const f = $("#fade");
+  f.classList.add("on");
+  await wait(480);
+  try { await fn(); } finally { f.classList.remove("on"); }
+}
+
+// ---------- interactions ----------
+W.hooks.onFocus = showPrompt;
+W.hooks.enabled = (id) => {
+  if (id === "flat_door") return true;
+  if (["note", "book", "clock", "laptop", "keybox", "schulz_flat"].includes(id)) return P.step === "escape" || P.step === "done";
+  return true;
+};
+W.hooks.onUse = (id) => { showPrompt(null); (USE[id] || (() => {}))(); };
+const USE = {
+  machine() { if (P.step === "msg") return toast("Lies zuerst deine Nachricht (Handy oben rechts)."); if (P.f.ticket) return toast("Du hast schon eine Fahrkarte."); ticketMachine(); },
+  validator() { if (!P.f.ticket) return toast("Zuerst brauchst du eine Fahrkarte."); if (P.f.validated) return toast("Deine Fahrkarte ist schon entwertet."); validator(); },
+  ubahn_in() {
+    if (!P.f.ticket) { sfx.bad(); return toast("Ohne Fahrkarte? Das kostet 60 € Strafe! Erst zum Automaten."); }
+    if (!P.f.validated) { sfx.bad(); return toast("Deine Fahrkarte ist noch nicht entwertet."); }
+    ride();
+  },
+  spati_door() { fadeTo(() => go("spati")); },
+  spati_exit() { fadeTo(() => go("street", { spawn: { x: 6.0, z: -15.6, yaw: Math.PI / 2 } })); },
+  water() {
+    if (P.step !== "shop") return toast("Du hast schon alles.");
+    if (P.items.water >= 1) return toast("Du hast schon eine Flasche Wasser.");
+    P.items.water = 1; save(); sfx.good(); say("eine Flasche Wasser"); toast("+ 1 Flasche Wasser (0,89 €)", "good"); renderGoal();
+  },
+  async croissant() {
+    if (P.step !== "shop") return toast("Du hast schon alles.");
+    if (P.items.croissant >= 2) return toast("Du hast schon zwei Croissants.");
+    const b = openPanel({ icon: "ti-bread", title: "Croissants", sub: "1,20 € pro Stück", color: "m" });
+    await mc(b, { ...S.SHOP.howMany, why: { 0: "Auf der Liste stehen 2 Croissants. Eins = 1.", 2: "Drei = 3. Auf der Liste stehen 2." } }, { speakQ: true });
+    P.items.croissant = 2; save(); closePanel(); say("zwei Croissants"); toast("+ 2 Croissants", "good"); renderGoal();
+  },
+  lemon() { sfx.bad(); say("die Zitronen"); toast("Zitronen stehen nicht auf deiner Liste."); },
+  shelf() {
+    const b = openPanel({ icon: "ti-building-store", title: "Regal", sub: "Was gibt es hier?", color: "m" });
+    b.innerHTML = `<div class="en">Tap a word to hear it. Tap again to see English.</div><div class="wl" style="margin-top:10px">${S.SHOP.shelf.map((w, i) => `<button class="wi opt" data-i="${i}"><b>${w.de}</b><span class="hid">?</span></button>`).join("")}</div><div id="sq" style="margin-top:14px"></div>`;
+    b.querySelectorAll("[data-i]").forEach((x) => (x.onclick = () => { const w = S.SHOP.shelf[+x.dataset.i]; say(w.de); const s = x.querySelector("span"); if (s.textContent === "?" && x.dataset.t) s.textContent = w.en; x.dataset.t = 1; }));
+    mc($("#sq"), { q: "Steht etwas davon auf deiner Liste?", en: "Is any of this on your list?", opts: ["Ja", "Nein"], a: 1, why: { 0: "Schau nochmal: Wasser, Croissants, SIM-Karte." } }).then(() => setTimeout(closePanel, 400));
+  },
+  can() {
+    if (P.step === "shop") {
+      const miss = S.SHOP.list.find((i) => !i.atCounter && (P.items[i.id] || 0) < i.need);
+      if (miss) { W.setTalking(W.areaObj("spati").can, true); say("Nimm dir alles, was du brauchst!").then(() => W.setTalking(W.areaObj("spati").can, false)); return toast("Can: „Nimm dir alles, was du brauchst!“"); }
+      return shopTalk();
+    }
+    say("Tschüss! Bis bald!"); toast("Can: „Tschüss! Bis bald!“");
+  },
+  schulz() {
+    if (P.step === "schulz") return meetSchulz();
+    if (before("schulz")) { say("Hallo! Gehen Sie doch erst in den Späti. Ich warte hier."); return toast("Frau Schulz: „Gehen Sie doch erst in den Späti. Ich warte hier.“"); }
+  },
+  note() { openNote(); },
+  book() { openBook(); },
+  clock() { openClock(); },
+  laptop() { openLaptop(); },
+  keybox() { openLock(); },
+  schulz_flat() { schulzHints(); },
+  flat_door() { if (P.step !== "done") toast("Ohne Schlüssel gehst du nicht raus!"); else toast("Kapitel 2 kommt bald. Bis dann!"); },
+};
+
+// ---------- scene: message ----------
+function receive(id) {
+  if (!P.msgs.includes(id)) { P.msgs.push(id); P.unread = (P.unread || 0) + 1; save(); }
+  badge(); tone(988, 0, 0.12); tone(1319, 0.12, 0.18);
+  toast("Neue Nachricht von " + S.MESSAGES[id].from);
+}
+function openPhone(tab = P.unread ? "msgs" : "msgs") {
+  P.unread = 0; save(); badge();
+  const due = Object.entries(P.cards).filter(([, c]) => isDue(c));
+  const head = `<div class="tabs"><button class="tab" data-t="msgs"><i class="ti ti-message"></i> Nachrichten</button><button class="tab" data-t="words"><i class="ti ti-notebook"></i> Wörter (${Object.keys(P.words).length})</button><button class="tab" data-t="learn"><i class="ti ti-repeat"></i> Üben${due.length ? ` (${due.length})` : ""}</button></div>`;
+  const b = openPanel({ icon: "ti-device-mobile", title: "Handy", sub: "Nachrichten, Wörter, Üben", color: "i" });
+  b.insertAdjacentHTML("beforebegin", head);
+  const show = (t) => {
+    document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x.dataset.t === t));
+    if (t === "msgs") phoneMsgs(b); else if (t === "words") phoneWords(b); else phoneLearn(b);
+  };
+  document.querySelectorAll(".tab").forEach((x) => (x.onclick = () => show(x.dataset.t)));
+  show(tab);
+}
+function phoneMsgs(b) {
+  if (!P.msgs.length) { b.innerHTML = `<div class="en">Noch keine Nachrichten.</div>`; return; }
+  b.innerHTML = [...P.msgs].reverse().map((id) => { const m = S.MESSAGES[id]; return `<div class="msg"><div class="mh"><span>${m.from}</span><span>${m.time}</span></div><div>${m.de} <button class="rep btn" style="padding:2px 6px" data-say="${id}"><i class="ti ti-volume"></i></button></div><div class="en">${m.en}</div></div>`; }).join("") + `<div id="mq"></div>`;
+  b.querySelectorAll("[data-say]").forEach((x) => (x.onclick = () => say(S.MESSAGES[x.dataset.say].de)));
+  if (P.step === "msg") welcomeCheck($("#mq"));
+}
+async function welcomeCheck(root) {
+  root.innerHTML = `<div class="fb tip"><i class="ti ti-bulb"></i> Hast du alles verstanden? Drei kurze Fragen.</div>`;
+  let wrong = 0;
+  for (const q of S.MESSAGES.welcome.check) { wrong += await mc(root, q); }
+  P.stars.msg = Math.max(1, 3 - wrong);
+  P.step = "ticket"; save(); gain(10); addWords("message");
+  root.insertAdjacentHTML("beforeend", `<div style="margin-top:14px">${starHtml(P.stars.msg)}</div><button class="btn pri big" id="mgo" style="margin-top:12px">Los geht's: zum Fahrkartenautomaten</button>`);
+  $("#mgo").onclick = closePanel;
+}
+function phoneWords(b) {
+  const ws = Object.values(P.words);
+  b.innerHTML = ws.length ? `<div class="wl">${ws.map((w) => `<button class="wi" data-de="${esc(w.de)}"><b>${esc(w.de)}</b><span>${esc(w.en)}</span></button>`).join("")}</div>` : `<div class="en">Neue Wörter kommen hierher, wenn du spielst.</div>`;
+  b.querySelectorAll("[data-de]").forEach((x) => (x.onclick = () => say(x.dataset.de)));
+}
+function phoneLearn(b) {
+  const due = shuffle(Object.entries(P.cards).filter(([, c]) => isDue(c)).map(([id]) => id));
+  if (!due.length) { b.innerHTML = `<div class="flash"><div class="fw"><i class="ti ti-circle-check"></i></div><div class="fe">Alles geübt für heute!</div></div>`; return; }
+  let i = 0;
+  const next = () => {
+    if (i >= due.length) { b.innerHTML = `<div class="flash"><div class="fw">Super!</div><div class="fe">${due.length} Wörter geübt.</div></div>`; gain(due.length); badge(); return; }
+    const id = due[i], w = P.words[id];
+    b.innerHTML = `<div class="en">${i + 1} / ${due.length} · Was heißt das?</div><div class="flash"><div class="fw">${esc(w.de)}</div><div class="fe hidden" id="fe">${esc(w.en)}</div></div><div class="row" id="fr"><button class="btn pri big" id="fs">Zeigen</button></div>`;
+    say(w.de);
+    $("#fs").onclick = () => {
+      $("#fe").classList.remove("hidden");
+      $("#fr").innerHTML = `<button class="btn" id="fa" style="flex:1"><i class="ti ti-repeat"></i> Nochmal</button><button class="btn pri" id="fg" style="flex:1;--c:var(--ok)"><i class="ti ti-check"></i> Gewusst</button>`;
+      $("#fa").onclick = () => { P.cards[id] = review(P.cards[id], "again"); due.push(id); save(); i++; next(); };
+      $("#fg").onclick = () => { P.cards[id] = review(P.cards[id], "good"); save(); i++; next(); };
+    };
+  };
+  next();
+}
+
+// ---------- scene: ticket machine ----------
+async function ticketMachine() {
+  const b = openPanel({ icon: "ti-ticket", title: "Fahrkartenautomat", sub: "Nur auf Deutsch", color: "m", wide: true });
+  b.innerHTML = `<div class="paper"><b>Aufgabe</b><div>${S.TICKET.task.de}</div><div class="en">${S.TICKET.task.en}</div></div><div class="tm" id="tm"></div><div id="tfb"></div>`;
+  let wrong = 0;
+  const crumbs = (k) => `<div class="crumbs">${["Fahrkarte", "Bereich", "Tarif", "Zahlen"].map((c, i) => `<span class="${i === k ? "on" : ""}">${i + 1}. ${c}</span>`).join("")}</div>`;
+  for (let k = 0; k < S.TICKET.screens.length; k++) {
+    const sc = S.TICKET.screens[k];
+    await new Promise((res) => {
+      $("#tm").innerHTML = `${crumbs(k)}<h3>${sc.title}</h3><div class="en" style="color:#94A3B8">${sc.en}</div><div class="tb" style="margin-top:12px">${sc.opts.map((o, i) => `<button data-i="${i}">${o.de}</button>`).join("")}</div>`;
+      $("#tfb").innerHTML = "";
+      $("#tm").querySelectorAll("button").forEach((x) => (x.onclick = () => {
+        const o = sc.opts[+x.dataset.i];
+        if (o.ok) { sfx.good(); say(o.de); res(); }
+        else { wrong++; sfx.bad(); x.classList.add("wrong"); $("#tfb").innerHTML = `<div class="fb warn">${o.why}${pref.en ? `<div class="en">${o.en}</div>` : ""}</div>`; }
+      }));
+    });
+  }
+  // pay
+  let paid = 0;
+  const price = S.TICKET.price;
+  await new Promise((res) => {
+    $("#tfb").innerHTML = "";
+    const draw = () => {
+      $("#tm").innerHTML = `${crumbs(3)}<h3>Bitte zahlen</h3><div class="en" style="color:#94A3B8">Einzelfahrschein · Berlin AB · Regeltarif</div><div class="lcd" style="margin-top:12px"><span>Zu zahlen</span><span>${euro(Math.max(0, price - paid))}</span></div><div class="coins">${S.TICKET.coins.map((c) => `<button class="coin ${c < 100 ? "s" : ""}" data-c="${c}">${c >= 100 ? c / 100 + " €" : c + " ct"}</button>`).join("")}</div>`;
+      $("#tm").querySelectorAll(".coin").forEach((x) => (x.onclick = () => { paid += +x.dataset.c; sfx.coin(); if (paid >= price) res(); else draw(); }));
+    };
+    draw();
+    say("Zu zahlen: drei Euro achtzig.");
+  });
+  const change = paid - price;
+  P.stars.ticket = Math.max(1, 3 - wrong);
+  P.f.ticket = true; P.step = "validate"; save(); gain(15); addWords("ticket"); sfx.win();
+  $("#tm").innerHTML = `<h3>Danke! Ihre Fahrkarte:</h3><div class="ticket"><b>Einzelfahrschein</b><br>Berlin AB · Regeltarif · ${euro(price)}<br><small>Gültig nach Entwertung · 2 Stunden</small></div>${change ? `<div class="fb tip">Rückgeld: <b>${euro(change)}</b> <span class="en">(change)</span></div>` : ""}`;
+  $("#tfb").innerHTML = `<div style="margin-top:14px">${starHtml(P.stars.ticket)}</div><div class="fb tip"><i class="ti ti-bulb"></i> „Gültig nach Entwertung“: Du musst die Fahrkarte noch <b>entwerten</b> (validate) am gelben Kasten.</div><button class="btn pri big" id="tgo" style="margin-top:12px">Fahrkarte nehmen</button>`;
+  $("#tgo").onclick = closePanel;
+}
+function validator() {
+  const b = openPanel({ icon: "ti-stamp", title: "Entwerter", sub: "Fahrkarte reinstecken", color: "m" });
+  const now = new Date();
+  const stamp = `${String(now.getDate()).padStart(2, "0")}.${String(now.getMonth() + 1).padStart(2, "0")}. 17:14 · Hbf`;
+  b.innerHTML = `<div class="ticket" id="tk"><b>Einzelfahrschein</b><br>Berlin AB · Regeltarif · 3,80 €</div><button class="btn pri big" id="ent" style="margin-top:14px"><i class="ti ti-stamp"></i> Fahrkarte entwerten</button>`;
+  $("#ent").onclick = () => {
+    $("#tk").insertAdjacentHTML("beforeend", `<div class="stamp">${stamp}</div>`);
+    sfx.coin(); setTimeout(sfx.good, 150);
+    P.f.validated = true; P.step = "ubahn"; save(); gain(5); addWords("validate");
+    $("#ent").outerHTML = `<div class="fb good"><b>entwerten</b> = validate. Jetzt ist die Fahrkarte gültig.</div><button class="btn pri big" id="vgo" style="margin-top:12px">Zur U-Bahn</button>`;
+    $("#vgo").onclick = closePanel;
+  };
+}
+
+// ---------- scene: U-Bahn ride (arcade) ----------
+let rideMode = false, exitResolve = null, lastAnn = "";
+let rumble = null;
+function startRumble() {
+  try {
+    AC ||= new (window.AudioContext || window.webkitAudioContext)();
+    const n = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = n.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < d.length; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
+    const src = AC.createBufferSource(); src.buffer = n; src.loop = true;
+    const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 220;
+    const g = AC.createGain(); g.gain.value = 0;
+    src.connect(f).connect(g).connect(AC.destination); src.start();
+    const iv = setInterval(() => { g.gain.value = Math.min(0.5, W.train.speed / 16 * 0.5) + 0.02; }, 100);
+    rumble = { src, iv };
+  } catch {}
+}
+function stopRumble() { if (rumble) { clearInterval(rumble.iv); rumble.src.stop(); rumble = null; } }
+function waitExit(ms) {
+  return new Promise((res) => {
+    const btn = $("#rExit");
+    btn.disabled = false; btn.classList.add("on");
+    const done = (v) => { clearTimeout(t); btn.disabled = true; btn.classList.remove("on"); exitResolve = null; res(v); };
+    exitResolve = () => done(true);
+    const t = setTimeout(() => done(false), ms);
+  });
+}
+$("#rExit").onclick = () => exitResolve?.();
+addEventListener("keydown", (e) => { if (rideMode && (e.code === "Space" || e.code === "KeyE" || e.code === "Enter") && exitResolve) { e.preventDefault(); exitResolve(); } });
+$("#rReplay").onclick = () => lastAnn && say(lastAnn);
+let rideHints = 0;
+$("#rText").onclick = () => { const t = $("#rtext"); t.classList.toggle("hidden"); if (!t.classList.contains("hidden")) rideHints++; };
+async function announce(text) {
+  lastAnn = text;
+  $("#rtext").innerHTML = `<i class="ti ti-speakerphone"></i> ${text}`;
+  await say(text);
+}
+async function ride() {
+  P.step = "ride"; save();
+  rideMode = true;
+  await fadeTo(async () => {
+    await go("ubahn");
+    $("#hud").classList.add("hidden");
+    $("#rideHud").classList.remove("hidden");
+  });
+  startRumble();
+  let wrong = 0; rideHints = 0;
+  for (let r = P.f.rideRound || 0; r < S.RIDE.length; r++) {
+    P.f.rideRound = r; save();
+    const R = S.RIDE[r];
+    $("#ledLine").textContent = R.line; $("#led").style.setProperty("--lc", R.color);
+    $("#ledText").textContent = "Richtung " + R.dir;
+    $("#rtask").innerHTML = `<i class="ti ti-flag-3" style="color:var(--m)"></i> ${R.task.de}${pref.en ? `<div class="en">${R.task.en} Listen to the announcements. You can also read the signs on the platform.</div>` : ""}`;
+    let ok = false;
+    while (!ok) {
+      for (let i = 0; i < R.stations.length && !ok; i++) {
+        const st = R.stations[i];
+        await say("Zurückbleiben, bitte!");
+        W.train.doorsOpen = 0;
+        await wait(900);
+        W.trainDepart();
+        await wait(1800);
+        await sfx.chime();
+        await announce(`Nächste Station: ${st}.${R.extra[st] ? " " + R.extra[st] : ""}${st === R.target ? " Ausstieg links." : ""}`);
+        await W.trainStation(st, ["#0ea5e9", "#a3e635", "#f59e0b", "#14b8a6", "#e879f9", "#fb923c"][i % 6]);
+        W.train.doorsOpen = 1;
+        say(st);
+        const pressed = await waitExit(6500);
+        if (pressed) {
+          if (st === R.target) { ok = true; sfx.good(); toast(`Richtig: ${st}!`, "good"); }
+          else { wrong++; sfx.bad(); toast(`Das ist ${st}. Du willst nach ${R.target}. Bleib sitzen!`, "warn"); }
+        } else if (st === R.target) { wrong++; sfx.bad(); toast("Zu spät! Die Bahn fährt weiter …", "warn"); }
+      }
+      if (!ok) { await wait(600); toast("Wir fahren die Strecke nochmal. Hör gut zu!", "warn"); }
+    }
+    if (r === 0) {
+      W.train.doorsOpen = 0;
+      stopRumble();
+      const b = openPanel({ icon: "ti-arrows-exchange", title: "Umsteigen", sub: "Alexanderplatz", color: "w", closable: false });
+      b.innerHTML = `<div class="paper">${S.TRANSFER.hint}<div class="en">${S.TRANSFER.hintEn}</div></div>`;
+      const qw = await mc(b, { q: S.TRANSFER.q, en: S.TRANSFER.en, opts: S.TRANSFER.opts.map((o) => o.de), a: 0, why: { 1: S.TRANSFER.opts[1].why } });
+      wrong += qw;
+      closePanel(); W.player.frozen = false;
+      startRumble();
+    }
+  }
+  stopRumble();
+  P.stars.ride = Math.max(1, 3 - wrong - (rideHints > 3 ? 1 : 0));
+  P.step = "shop"; P.f.rideRound = 0; save(); gain(20); addWords("ride");
+  const b = openPanel({ icon: "ti-train", title: "Geschafft!", sub: "Kottbusser Tor", color: "ok", closable: false });
+  b.innerHTML = `${starHtml(P.stars.ride)}<p style="text-align:center">Du bist in <b>Kreuzberg</b>.</p><button class="btn pri big" id="rgo">Aussteigen</button>`;
+  sfx.win();
+  await new Promise((res) => ($("#rgo").onclick = res));
+  rideMode = false;
+  closePanel();
+  W.player.frozen = false;
+  await fadeTo(async () => {
+    $("#rideHud").classList.add("hidden");
+    $("#hud").classList.remove("hidden");
+    await go("street");
+  });
+  setTimeout(() => receive("street"), 1500);
+}
+
+// ---------- dialogs ----------
+const GOAL_LABEL = {
+  can: { greet: "Hallo sagen", sim: "SIM-Karte fragen", pay: "bezahlen", bye: "Tschüss sagen" },
+  schulz: { greet: "grüßen", name: "Name", origin: "woher?", job: "Beruf" },
+};
+const hasKey = () => !!localStorage.getItem("berlin:gemini");
+async function gemini(system, hist) {
+  const key = localStorage.getItem("berlin:gemini");
+  const model = localStorage.getItem("berlin:model") || "gemini-2.5-flash";
+  const gc = { responseMimeType: "application/json", temperature: 0.8, maxOutputTokens: 700 };
+  if (/2\.5-flash/.test(model)) gc.thinkingConfig = { thinkingBudget: 0 };
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: hist.map((h) => ({ role: h.role, parts: [{ text: h.text }] })), generationConfig: gc }),
+  });
+  if (!r.ok) { let m = r.status; try { m += " " + (await r.json()).error.message; } catch {} throw new Error(m); }
+  const j = await r.json();
+  const txt = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+  return JSON.parse(txt.replace(/^```json\s*|```$/g, ""));
+}
+function personaPrompt(def) {
+  const g = Object.entries(def.ai.goals).map(([k, v]) => `- ${k}: the player ${v}`).join("\n");
+  return `You are ${def.ai.who}
+Scene: ${def.ai.scene}
+The player's first name is ${P.name || "Alex"}. They are an A1 German learner.
+Rules: speak ONLY German at A1 level. Max 2 short sentences, max 12 words each, everyday words. Use ${def.du ? "'du'" : "'Sie'"}. Stay in character, never mention AI or being a model. If the player writes English or something unclear, react like a real person in simple German ("Wie bitte?") and steer them with a tiny hint.
+Goals the player must reach (track them):
+${g}
+Reply ONLY as JSON: {"say": German reply, "en": English translation of say, "fix": the player's last message rewritten as correct natural German if it had a mistake (else ""), "why": max 12 English words explaining the fix (else ""), "done": [ids of ALL goals reached so far], "end": true only after every goal is reached and you said goodbye, "ideas": [two short German sentences the player could say next]}`;
+}
+function talk(def, npc, { afterOpen } = {}) {
+  return new Promise((resolve) => {
+    let ai = hasKey() && !!def.ai;
+    const st = { node: def.nodes[def.first], goals: new Set(), hist: [], done: false, busy: false };
+    const labels = GOAL_LABEL[def.id] || {};
+    const head = `<span class="mode" id="dmode">${ai ? "KI" : "Skript"}</span>`;
+    const b = openPanel({ icon: "ti-message-circle", title: def.name, sub: def.role, color: def.id === "can" ? "ok" : "g", extraHead: head, onClose: () => { W.setTalking(npc, false); resolve(st.done); } });
+    b.innerHTML = `<div class="chips" id="dgoals" style="margin:0 0 10px"></div><div class="log" id="log"></div><div class="chips" id="chips"></div><div class="say"><input class="in" id="sayIn" placeholder="Antworte auf Deutsch …" autocomplete="off" enterkeyhint="send"><button class="ib" id="mic" aria-label="Sprechen"><i class="ti ti-microphone"></i></button><button class="ib pri" id="send" aria-label="Senden"><i class="ti ti-send"></i></button></div><div id="tip"></div>`;
+    const log = $("#log");
+    const drawGoals = () => { $("#dgoals").innerHTML = Object.entries(labels).map(([k, l]) => `<span class="chip" style="padding:5px 10px;font-size:12.5px;${st.goals.has(k) ? "background:var(--ok2);border-color:var(--ok);color:var(--ok3)" : ""}"><i class="ti ${st.goals.has(k) ? "ti-check" : "ti-circle-dashed"}"></i> ${l}</span>`).join(""); };
+    const scroll = () => (log.scrollTop = log.scrollHeight);
+    const npcSay = async (de, en) => {
+      log.insertAdjacentHTML("beforeend", `<div class="bub npc">${esc(nm(de))}<button class="rep" aria-label="Nochmal"><i class="ti ti-volume"></i></button>${en ? `<div class="en">${esc(nm(en))}</div>` : ""}</div>`);
+      const last = log.lastElementChild; last.querySelector(".rep").onclick = () => say(nm(de));
+      scroll();
+      W.setTalking(npc, true);
+      await say(nm(de));
+      W.setTalking(npc, false);
+    };
+    const tip = (html, kind = "tip") => { $("#tip").innerHTML = html ? `<div class="fb ${kind}">${html}</div>` : ""; };
+    const chips = (list) => {
+      $("#chips").innerHTML = (list || []).map((c, i) => `<button class="chip" data-i="${i}">${esc(nm(typeof c === "string" ? c : c.de))}</button>`).join("");
+      $("#chips").querySelectorAll(".chip").forEach((x) => (x.onclick = () => send(list[+x.dataset.i])));
+    };
+    const finish = () => {
+      st.done = true;
+      $("#chips").innerHTML = ""; $(".say", b).classList.add("hidden");
+      tip(`<i class="ti ti-circle-check"></i> Gespräch geschafft!`, "good");
+      $("#tip").insertAdjacentHTML("beforeend", `<button class="btn pri big" id="dgo" style="margin-top:10px">Weiter</button>`);
+      $("#dgo").onclick = () => closePanel();
+      sfx.good();
+    };
+    const allGoals = () => Object.keys(def.ai?.goals || {}).every((g) => st.goals.has(g));
+    const toScript = () => {
+      ai = false; $("#dmode").textContent = "Skript";
+      const n = Object.values(def.nodes).find((nd) => (nd.acceptGoals || []).some((g) => !st.goals.has(g))) || def.nodes[def.first];
+      st.node = n; chips(shuffle([...n.replies]));
+    };
+    async function send(input) {
+      if (st.busy || st.done) return;
+      const text = typeof input === "string" ? input.trim() : nm(input.de);
+      if (!text) return;
+      $("#sayIn").value = "";
+      log.insertAdjacentHTML("beforeend", `<div class="bub me">${esc(text)}</div>`); scroll();
+      tip("");
+      if (ai) {
+        st.busy = true;
+        log.insertAdjacentHTML("beforeend", `<div class="typing" id="typ">${def.name} schreibt …</div>`); scroll();
+        st.hist.push({ role: "user", text });
+        try {
+          const r = await gemini(personaPrompt(def), st.hist);
+          $("#typ")?.remove();
+          st.hist.push({ role: "model", text: JSON.stringify(r) });
+          if (r.fix && r.fix.trim() && r.fix.trim() !== text) log.insertAdjacentHTML("beforeend", `<div class="fix"><i class="ti ti-sparkles"></i> Besser: <b>${esc(r.fix)}</b>${r.why ? `<div class="en">${esc(r.why)}</div>` : ""}</div>`);
+          (r.done || []).forEach((g) => st.goals.add(g)); drawGoals();
+          st.busy = false;
+          chips(r.ideas || []);
+          await npcSay(r.say || "…", r.en || "");
+          if (allGoals() && (r.end || def.id !== "can")) finish();
+          else if (allGoals()) finish();
+        } catch (e) {
+          $("#typ")?.remove(); st.busy = false;
+          tip(`KI-Fehler (${esc(String(e.message).slice(0, 80))}). Ich spiele mit dem Skript weiter.`, "warn");
+          st.hist.pop();
+          toScript();
+        }
+        return;
+      }
+      // scripted
+      const n = st.node;
+      const pickedReply = typeof input === "object" ? input : null;
+      let okNext = null, end = false, goals = [];
+      if (pickedReply) {
+        if (pickedReply.ok) { okNext = pickedReply.next; end = !!pickedReply.end; goals = pickedReply.goals || []; }
+        else { sfx.bad(); await npcSay(pickedReply.react || "Hm? Wie bitte?"); tip(esc(pickedReply.why || "")); return; }
+      } else {
+        const acc = n.accept || [];
+        const hit = acc.includes("") || keywordHits(text, acc).hits.length > 0;
+        if (!hit) { sfx.bad(); await npcSay("Wie bitte? Das verstehe ich nicht."); tip(`<i class="ti ti-bulb"></i> ${n.hint || "Try one of the ideas above."}`); return; }
+        okNext = n.acceptNext; end = !!n.acceptEnd; goals = n.acceptGoals || [];
+      }
+      goals.forEach((g) => st.goals.add(g)); drawGoals();
+      if (end || !okNext) { finish(); return; }
+      st.node = def.nodes[okNext];
+      chips([]);
+      await npcSay(st.node.say, st.node.en);
+      chips(shuffle([...st.node.replies]));
+    }
+    $("#send").onclick = () => send($("#sayIn").value);
+    $("#sayIn").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send($("#sayIn").value); } });
+    const mic = $("#mic");
+    if (!canListen()) mic.classList.add("hidden");
+    mic.onclick = async () => {
+      if (mic.classList.contains("rec")) return;
+      mic.classList.add("rec");
+      try { const r = await listen({ onInterim: (t) => ($("#sayIn").value = t) }); mic.classList.remove("rec"); send(r.text); }
+      catch (e) { mic.classList.remove("rec"); tip(listenError(e.message), "warn"); }
+    };
+    drawGoals();
+    (async () => {
+      const first = def.nodes[def.first];
+      st.hist.push({ role: "user", text: "(Die Szene beginnt. Du sprichst zuerst.)" });
+      st.hist.push({ role: "model", text: JSON.stringify({ say: nm(first.say), en: first.en, fix: "", why: "", done: [], end: false, ideas: [] }) });
+      await npcSay(first.say, first.en);
+      chips(shuffle([...first.replies]));
+      afterOpen?.();
+      $("#sayIn").focus({ preventScroll: true });
+    })();
+  });
+}
+
+// ---------- scene: Späti ----------
+async function shopTalk() {
+  const can = W.areaObj("spati").can;
+  const ok = await talk(S.CAN, can);
+  if (!ok) return;
+  const b = openPanel({ icon: "ti-cash", title: "Bezahlen", sub: "Hör gut zu", color: "ok", closable: false });
+  b.innerHTML = `<button class="btn" id="rep"><i class="ti ti-volume"></i> Can nochmal hören</button><div id="pq" style="margin-top:12px"></div>`;
+  $("#rep").onclick = () => say(S.SHOP.total.say);
+  say(S.SHOP.total.say);
+  const w = await mc($("#pq"), { ...S.SHOP.total, why: { 1: "dreißig (30) ≠ dreizehn (13).", 2: "achtundzwanzig = 28, nicht 82." } });
+  P.stars.shop = Math.max(1, 3 - w);
+  P.f.paid = true; P.step = "schulz"; save(); gain(25); addWords("shop"); sfx.win();
+  $("#pq").insertAdjacentHTML("beforeend", `<div style="margin-top:12px">${starHtml(P.stars.shop)}</div><div class="fb good">Einkauf fertig! Jetzt zu Frau Schulz: Haus Nr. 12.</div><button class="btn pri big" id="sgo" style="margin-top:10px">Weiter</button>`);
+  $("#sgo").onclick = closePanel;
+}
+
+// ---------- scene: Frau Schulz ----------
+async function meetSchulz() {
+  const npc = W.areaObj("street").schulz;
+  const ok = await talk(S.SCHULZ, npc);
+  if (!ok) return;
+  P.f.metSchulz = true; P.stars.schulz = 3; P.step = "escape"; save(); gain(25); addWords("schulz");
+  await fadeTo(() => go("flat"));
+  const fs = W.areaObj("flat").schulz;
+  const b = openPanel({ icon: "ti-home", title: "Frau Schulz", sub: "Ihre Wohnung · 2. Stock", color: "g" });
+  b.innerHTML = `<div class="bub npc" style="max-width:100%">${S.SCHULZ_FLAT.say}<div class="en">${S.SCHULZ_FLAT.en}</div></div><div class="fb tip" style="margin-top:12px"><i class="ti ti-puzzle"></i> Escape Room: Finde drei Zahlen und öffne den Schlüsselkasten. Frau Schulz hilft dir, wenn du sie fragst.</div><button class="btn pri big" id="fgo" style="margin-top:12px">Okay, ich finde den Code!</button>`;
+  W.setTalking(fs, true); say(S.SCHULZ_FLAT.say).then(() => W.setTalking(fs, false));
+  $("#fgo").onclick = closePanel;
+}
+function schulzHints() {
+  const fs = W.areaObj("flat").schulz;
+  if (hasKey()) {
+    const def = { id: "schulz_flat", name: "Frau Schulz", role: "Hilfe · Fragen Sie auf Deutsch", du: false, ai: S.SCHULZ_FLAT.ai, first: "start",
+      nodes: { start: { say: "Brauchen Sie Hilfe?", en: "Do you need help?", replies: S.SCHULZ_FLAT.hints.map((h) => ({ de: h.q, ok: true, end: true })), accept: [""], acceptEnd: true } } };
+    return talk(def, fs);
+  }
+  const b = openPanel({ icon: "ti-help", title: "Frau Schulz fragen", sub: "Wähl eine Frage", color: "g" });
+  b.innerHTML = `<div class="chips">${S.SCHULZ_FLAT.hints.map((h, i) => `<button class="chip" data-i="${i}">${h.q}</button>`).join("")}</div><div id="ha" style="margin-top:12px"></div>`;
+  b.querySelectorAll("[data-i]").forEach((x) => (x.onclick = () => { const h = S.SCHULZ_FLAT.hints[+x.dataset.i]; say(h.q).then(() => { W.setTalking(fs, true); return say(h.a); }).then(() => W.setTalking(fs, false)); $("#ha").innerHTML = `<div class="bub me" style="margin-left:auto">${h.q}</div><div class="bub npc" style="margin-top:8px">${h.a}</div>`; }));
+}
+
+// ---------- scene: escape room ----------
+function openNote() {
+  const b = openPanel({ icon: "ti-note", title: "Der Zettel", sub: "von Jonas", color: "m" });
+  b.innerHTML = `<div class="paper" style="font-size:16px">${S.NOTE.de.map((l, i) => `<div style="margin:4px 0">${l}${pref.en ? `<div class="en">${S.NOTE.en[i]}</div>` : ""}</div>`).join("")}</div><button class="btn" id="nr" style="margin-top:12px"><i class="ti ti-volume"></i> Vorlesen</button>`;
+  $("#nr").onclick = () => say(S.NOTE.de.join(" "));
+  if (!P.clues.note) { P.clues.note = true; save(); gain(5); addWords("flat"); }
+}
+function openBook() {
+  const B = S.BOOK;
+  const b = openPanel({ icon: "ti-book", title: B.title, sub: `${B.author} · Niveau ${B.level}`, color: "m", wide: true });
+  let page = 0;
+  const words = (t) => t.replace(/([A-Za-zÄÖÜäöüß]+)/g, (m) => `<span class="w" data-w="${m.toLowerCase()}">${m}</span>`);
+  const draw = () => {
+    b.innerHTML = `<div class="book" id="bk">${words(B.pages[page])}</div><div class="gloss" id="gl"><i class="ti ti-hand-click"></i> Tipp auf ein Wort: du hörst es und siehst Englisch.</div>
+      <div class="pager"><button class="btn" id="bp" ${page ? "" : "disabled"}><i class="ti ti-chevron-left"></i></button><div class="dots">${B.pages.map((_, i) => `<i class="${i === page ? "on" : ""}"></i>`).join("")}</div><button class="btn" id="br"><i class="ti ti-volume"></i> Vorlesen</button><button class="btn pri" id="bn">${page < B.pages.length - 1 ? `Weiter <i class="ti ti-chevron-right"></i>` : "Fragen"}</button></div>
+      ${page === 0 ? `<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Das Original (1819)</summary><div class="paper" style="margin-top:8px;font-family:Georgia,serif">${B.original}<div class="en">${B.originalNote}</div></div></details>` : ""}`;
+    b.querySelectorAll(".w").forEach((x) => (x.onclick = () => {
+      b.querySelectorAll(".w.on").forEach((y) => y.classList.remove("on")); x.classList.add("on");
+      const en = B.glossary[x.dataset.w];
+      say(x.textContent);
+      $("#gl").innerHTML = `<b>${x.textContent}</b> = ${en ? esc(en) : "<span class='en'>(kein Eintrag)</span>"}`;
+    }));
+    $("#bp").onclick = () => { page--; draw(); };
+    $("#br").onclick = () => say(B.pages[page]);
+    $("#bn").onclick = () => { if (page < B.pages.length - 1) { page++; draw(); } else questions(); };
+  };
+  const questions = async () => {
+    b.innerHTML = `<div class="fb tip"><i class="ti ti-search"></i> Finde die Antworten im Buch.</div><div id="bq"></div>`;
+    let wrong = 0;
+    for (const q of B.questions) {
+      const box = document.createElement("div"); box.style.marginTop = "14px"; $("#bq").appendChild(box);
+      if (q.type) {
+        wrong += await new Promise((res) => {
+          let w = 0;
+          box.innerHTML = `<div class="q">${q.q}</div><div class="en">${q.en}</div><div class="say"><input class="in" id="tq" placeholder="Zahl als Wort …" autocomplete="off"><button class="ib pri" id="tqs"><i class="ti ti-check"></i></button></div><div id="tqf"></div>`;
+          const check = () => {
+            const v = $("#tq").value.trim();
+            const g = gradeText(v, q.answers, { fuzzy: true, min: 70 });
+            if (g.result !== "wrong" || v === String(q.digit)) {
+              sfx.good();
+              $("#tq").disabled = true; $("#tqs").disabled = true;
+              const spell = g.result === "near" || v === String(q.digit) ? ` <span class="en">Schreibweise / spelling: <b>vier</b></span>` : "";
+              $("#tqf").innerHTML = `<div class="fb good">Richtig: <b>vier</b> Tiere (Esel, Hund, Katze, Hahn). <b>Zahl 1 = ${q.digit}</b>${spell}</div>`;
+              res(w);
+            } else { w++; sfx.bad(); $("#tqf").innerHTML = `<div class="fb warn">Nicht ganz. Zähl die Tiere: der Esel, der Hund …</div>`; }
+          };
+          $("#tqs").onclick = check;
+          $("#tq").addEventListener("keydown", (e) => e.key === "Enter" && check());
+          $("#tq").focus();
+        });
+      } else wrong += await mc(box, q);
+    }
+    P.clues.d1 = 4; P.stars.book = Math.max(1, 3 - wrong); save(); gain(20); addWords("book");
+    $("#bq").insertAdjacentHTML("beforeend", `<div style="margin-top:14px">${starHtml(P.stars.book)}</div><button class="btn pri big" id="bgo" style="margin-top:10px">Zahl 1 gefunden: 4</button>`);
+    $("#bgo").onclick = closePanel;
+  };
+  draw();
+}
+function clockSvg(h, m) {
+  const ha = ((h % 12) + m / 60) * 30, ma = m * 6;
+  const ticks = [...Array(12)].map((_, i) => { const a = i * 30 * Math.PI / 180; return `<line x1="${60 + 44 * Math.sin(a)}" y1="${60 - 44 * Math.cos(a)}" x2="${60 + 50 * Math.sin(a)}" y2="${60 - 50 * Math.cos(a)}" stroke="#2B2235" stroke-width="${i % 3 ? 2 : 4}"/>`; }).join("");
+  return `<svg viewBox="0 0 120 120" width="170" height="170" style="display:block;margin:4px auto"><circle cx="60" cy="60" r="56" fill="#fff" stroke="#2B2235" stroke-width="4"/>${ticks}<line x1="60" y1="60" x2="${60 + 26 * Math.sin(ha * Math.PI / 180)}" y2="${60 - 26 * Math.cos(ha * Math.PI / 180)}" stroke="#2B2235" stroke-width="6" stroke-linecap="round"/><line x1="60" y1="60" x2="${60 + 40 * Math.sin(ma * Math.PI / 180)}" y2="${60 - 40 * Math.cos(ma * Math.PI / 180)}" stroke="#6366F1" stroke-width="4" stroke-linecap="round"/><circle cx="60" cy="60" r="4" fill="#2B2235"/></svg>`;
+}
+async function openClock() {
+  const b = openPanel({ icon: "ti-clock", title: "Die Uhr", sub: "an der Wand", color: "w" });
+  b.innerHTML = clockSvg(S.CLOCK.h, 0) + `<div id="cq"></div>`;
+  if (P.clues.d2 != null) { $("#cq").innerHTML = `<div class="fb good">Es ist sieben Uhr. <b>Zahl 2 = 7</b></div>`; return; }
+  const w = await mc($("#cq"), { ...S.CLOCK, why: { 1: "„halb sieben“ = 6:30. Der kleine Zeiger ist genau auf 7.", 2: "„Viertel nach“ = :15. Der große Zeiger ist oben (:00).", 3: "Elf = 11. Schau auf den kleinen Zeiger." } });
+  P.clues.d2 = S.CLOCK.digit; P.stars.clock = Math.max(1, 3 - w); save(); gain(10);
+  $("#cq").insertAdjacentHTML("beforeend", `<div class="fb good"><b>Zahl 2 = 7</b></div><button class="btn pri big" id="cgo" style="margin-top:10px">Weiter</button>`);
+  $("#cgo").onclick = closePanel;
+}
+async function openLaptop() {
+  const E = S.EMAIL;
+  const b = openPanel({ icon: "ti-mail", title: "Posteingang", sub: "Laptop von Jonas", color: "w", wide: true });
+  b.innerHTML = `<div class="msg"><div class="mh"><span>Von: ${E.from}</span><span>Betreff: ${E.subject}</span></div><div style="line-height:1.6">${E.de}</div><div class="en">${E.en}</div></div><button class="btn" id="er"><i class="ti ti-volume"></i> Vorlesen</button><div id="eq" style="margin-top:12px"></div>`;
+  $("#er").onclick = () => say(E.de);
+  if (P.clues.d3 != null) { $("#eq").innerHTML = `<div class="fb good"><b>Zahl 3 = 9</b></div>`; return; }
+  const w = await mc($("#eq"), { q: E.q, en: E.qEn, opts: E.opts, a: E.a, why: { 0: "neunzehn = 19. In der E-Mail steht „neun“.", 2: "neunzig = 90. In der E-Mail steht „neun“." } });
+  P.clues.d3 = E.digit; P.stars.email = Math.max(1, 3 - w); save(); gain(10);
+  $("#eq").insertAdjacentHTML("beforeend", `<div class="fb good"><b>Zahl 3 = 9</b></div><button class="btn pri big" id="ego" style="margin-top:10px">Weiter</button>`);
+  $("#ego").onclick = closePanel;
+}
+function openLock() {
+  const b = openPanel({ icon: "ti-lock", title: "Schlüsselkasten", sub: "Code: drei Zahlen", color: "i" });
+  const d = [0, 0, 0];
+  const clue = (k, n, l) => `<div class="clue ${P.clues[k] != null ? "got" : ""}"><div class="n">${P.clues[k] ?? "?"}</div><div>${n}. ${l}</div></div>`;
+  const draw = () => {
+    b.innerHTML = `<div class="lock">${d.map((v, i) => `<div class="dial"><button data-u="${i}"><i class="ti ti-chevron-up"></i></button><div class="d">${v}</div><button data-d="${i}"><i class="ti ti-chevron-down"></i></button></div>`).join("")}</div>
+      <div class="clues">${clue("d1", 1, "Tiere im Buch")}${clue("d2", 2, "Stunde auf der Uhr")}${clue("d3", 3, "Briefkasten von Jonas")}</div>
+      <button class="btn pri big" id="lo" style="margin-top:14px"><i class="ti ti-lock-open"></i> Öffnen</button><div id="lf"></div>`;
+    b.querySelectorAll("[data-u]").forEach((x) => (x.onclick = () => { d[+x.dataset.u] = (d[+x.dataset.u] + 1) % 10; sfx.coin(); draw(); }));
+    b.querySelectorAll("[data-d]").forEach((x) => (x.onclick = () => { d[+x.dataset.d] = (d[+x.dataset.d] + 9) % 10; sfx.coin(); draw(); }));
+    $("#lo").onclick = () => {
+      if (d.join("") === S.CODE) { closePanel(); finish(); }
+      else { sfx.bad(); $("#lf").innerHTML = `<div class="fb warn">Falsch. Der Kasten bleibt zu. Prüf deine Zahlen.</div>`; }
+    };
+  };
+  draw();
+}
+
+// ---------- chapter end ----------
+function finish() {
+  P.step = "done"; P.f.done = true; save(); gain(50); sfx.win();
+  renderGoal();
+  const stars = Object.values(P.stars);
+  const total = stars.reduce((a, b) => a + b, 0), max = stars.length * 3;
+  const mins = Math.max(1, Math.round((Date.now() - P.started) / 60000));
+  const b = openPanel({ icon: "ti-key", title: "Kapitel 1 geschafft!", sub: "Du hast den Schlüssel. Willkommen zu Hause.", color: "ok" });
+  b.innerHTML = `<div class="feat" style="grid-template-columns:repeat(3,1fr)"><div><i class="ti ti-star-filled" style="color:var(--m)"></i>${total}/${max} Sterne</div><div><i class="ti ti-notebook" style="color:var(--i)"></i>${Object.keys(P.words).length} Wörter</div><div><i class="ti ti-bolt" style="color:var(--ok)"></i>${P.xp} XP</div></div>
+    <div class="q" style="margin-top:16px">Mission im echten Leben</div><div class="en">Pick one for today. It's how the game leaves the screen.</div>
+    <div class="opts">${S.MISSIONS.map((m) => `<label class="opt" style="cursor:pointer"><input type="checkbox" data-m="${m.id}" ${P.missions[m.id] ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--ok)"><span>${m.de}<div class="en">${m.en}</div></span></label>`).join("")}</div>
+    <div class="row"><button class="btn pri" id="fw" style="flex:1"><i class="ti ti-repeat"></i> Wörter üben</button><a class="btn" href="../german/" style="flex:1;text-decoration:none"><i class="ti ti-school"></i> Trainingsraum</a></div>
+    <div class="fb tip" style="margin-top:12px"><i class="ti ti-hourglass"></i> Kapitel 2: <b>Anmeldung</b> beim Bürgeramt kommt bald. (${mins} Min. gespielt)</div>`;
+  b.querySelectorAll("[data-m]").forEach((x) => (x.onchange = () => { P.missions[x.dataset.m] = x.checked ? dayKey() : null; save(); }));
+  $("#fw").onclick = () => { closePanel(); openPhone("learn"); };
+}
+
+// ---------- settings ----------
+function openSettings() {
+  const b = openPanel({ icon: "ti-settings", title: "Einstellungen", sub: "Settings", color: "i" });
+  const key = localStorage.getItem("berlin:gemini") || "";
+  b.innerHTML = `
+    <div class="field"><label for="sn">Dein Vorname</label><input class="in" id="sn" value="${esc(P.name)}" maxlength="30" autocomplete="off"></div>
+    <div class="field"><label for="sk">Gemini API key <span class="mode">${key ? "gespeichert" : "fehlt"}</span></label>
+      <input class="in" id="sk" type="password" placeholder="${key ? "•••••••• (gespeichert)" : "AIza…"}" autocomplete="off" spellcheck="false">
+      <div class="note">Gratis-Key von <b>aistudio.google.com</b> → Get API key. Der Key bleibt <b>nur in diesem Browser</b> (localStorage). Er geht nur an Google, wenn eine Figur spricht. Nie im Code, nie in der Cloud.</div>
+      <input class="in" id="sm" value="${esc(localStorage.getItem("berlin:model") || "gemini-2.5-flash")}" spellcheck="false" aria-label="Modell">
+      <div class="row" style="margin-top:4px"><button class="btn pri" id="ss"><i class="ti ti-device-floppy"></i> Speichern</button><button class="btn" id="st"><i class="ti ti-plug-connected"></i> Testen</button>${key ? `<button class="btn" id="sd"><i class="ti ti-trash"></i> Key löschen</button>` : ""}</div><div id="sf"></div></div>
+    <label class="sw">Englische Hilfe anzeigen<input type="checkbox" id="se" ${pref.en ? "checked" : ""}></label>
+    <div class="sw" style="display:grid;gap:6px">Sprechtempo <input type="range" id="sr" min="0.6" max="1.1" step="0.05" value="${pref.rate}" style="width:100%"></div>
+    <label class="sw">Grafik: hoch (Laptop) / niedrig (Handy)<select id="sg" class="in" style="width:auto;padding:8px"><option value="high">hoch</option><option value="low">niedrig</option></select></label>
+    <button class="btn" id="sx" style="margin-top:14px;width:100%"><i class="ti ti-rotate"></i> Kapitel neu starten</button>`;
+  $("#sg").value = localStorage.getItem("berlin:gfx") || (W.isTouch ? "low" : "high");
+  $("#ss").onclick = () => {
+    P.name = $("#sn").value.trim() || P.name; save();
+    const k = $("#sk").value.trim();
+    if (k) localStorage.setItem("berlin:gemini", k);
+    localStorage.setItem("berlin:model", $("#sm").value.trim() || "gemini-2.5-flash");
+    $("#sf").innerHTML = `<div class="fb good">Gespeichert.</div>`;
+    $("#sk").value = "";
+  };
+  $("#st").onclick = async () => {
+    const k = $("#sk").value.trim(); if (k) localStorage.setItem("berlin:gemini", k);
+    if (!hasKey()) { $("#sf").innerHTML = `<div class="fb warn">Erst einen Key eintragen.</div>`; return; }
+    $("#sf").innerHTML = `<div class="fb tip">Teste …</div>`;
+    try { const r = await gemini('Reply as JSON {"say": a short German greeting}.', [{ role: "user", text: "Hallo!" }]); $("#sf").innerHTML = `<div class="fb good">Funktioniert: „${esc(r.say)}“</div>`; }
+    catch (e) { $("#sf").innerHTML = `<div class="fb warn">Fehler: ${esc(String(e.message).slice(0, 140))}</div>`; }
+  };
+  $("#sd") && ($("#sd").onclick = () => { localStorage.removeItem("berlin:gemini"); $("#sf").innerHTML = `<div class="fb good">Key gelöscht.</div>`; });
+  $("#se").onchange = (e) => { localStorage.setItem("berlin:en", e.target.checked ? "1" : "0"); $("#card").classList.toggle("noen", !e.target.checked); renderGoal(); };
+  $("#sr").oninput = (e) => localStorage.setItem("berlin:rate", e.target.value);
+  $("#sg").onchange = (e) => { localStorage.setItem("berlin:gfx", e.target.value); $("#sf").innerHTML = `<div class="fb tip">Gilt nach dem Neuladen der Seite.</div>`; };
+  let sure = false;
+  $("#sx").onclick = () => {
+    if (!sure) { sure = true; $("#sx").innerHTML = `<i class="ti ti-alert-triangle"></i> Sicher? Fortschritt geht verloren. Nochmal tippen.`; return; }
+    const name = P.name; P = fresh(); P.name = name; save(); location.reload();
+  };
+}
+
+// ---------- start ----------
+function areaForStep() {
+  if (["start", "msg", "ticket", "validate", "ubahn"].includes(P.step)) return "station";
+  if (P.step === "ride") return "ride";
+  if (["shop", "schulz"].includes(P.step)) return "street";
+  return "flat";
+}
+function showTitle() {
+  const started = P.step !== "start";
+  const t = $("#title");
+  t.innerHTML = `<div class="tcard"><div class="thero"><div class="k">Kapitel 1 · ${S.CHAPTER.level}</div><h1>Berlin: Ankunft</h1><p>Du ziehst nach Berlin. Alles ist auf Deutsch.</p></div>
+    <div class="tbody">
+      <div class="feat"><div><i class="ti ti-walk" style="color:var(--w)"></i>Laufen & lesen</div><div><i class="ti ti-messages" style="color:var(--ok)"></i>Mit Menschen sprechen</div><div><i class="ti ti-puzzle" style="color:var(--g)"></i>Rätsel & Escape Room</div><div><i class="ti ti-book" style="color:var(--m)"></i>Ein echtes Buch</div></div>
+      ${P.name ? "" : `<div class="field" style="margin:0"><label for="tn">Wie heißt du? <span class="en">(first name, used in the dialogs)</span></label><input class="in" id="tn" maxlength="30" autocomplete="off" placeholder="Vorname"></div>`}
+      <div class="en" style="margin:0"><i class="ti ${hasKey() ? "ti-sparkles" : "ti-script"}"></i> ${hasKey() ? "Die Figuren sprechen mit Gemini (KI)." : "Figuren: Skript. Für freie Gespräche: Gemini-Key in den Einstellungen."}</div>
+      <button class="btn pri big" id="tgo" disabled><i class="ti ti-player-play"></i> <span id="tgoT">Lade Berlin …</span></button>
+      <div class="en" style="margin:0;text-align:center">${W.isTouch ? "Links: Joystick zum Gehen · Rechts wischen zum Schauen" : "W A S D gehen · Maus ziehen zum Schauen · E benutzen"}</div>
+    </div></div>`;
+  return t;
+}
+async function start() {
+  const n = $("#tn")?.value.trim();
+  if (n) { P.name = n; save(); }
+  if (!P.name) { P.name = "Alex"; save(); }
+  $("#title").classList.add("hidden");
+  $("#hud").classList.remove("hidden");
+  $("#xpN").textContent = P.xp;
+  badge();
+  W.player.frozen = false;
+  if (P.step === "start") { P.step = "msg"; save(); setTimeout(() => receive("welcome"), 900); }
+  const a = areaForStep();
+  if (a === "ride") return ride();
+  if (a !== "station") await fadeTo(() => go(a));
+  renderGoal();
+  $("#c").focus();
+}
+async function boot() {
+  W.initWorld($("#c"));
+  W.player.frozen = true;
+  setupControls();
+  const t = showTitle();
+  try {
+    await go("station");
+  } catch (e) {
+    console.error(e);
+    $("#tgoT").textContent = "Fehler beim Laden. Seite neu laden.";
+    return;
+  }
+  $("#tgo").disabled = false;
+  $("#tgoT").textContent = P.step === "start" ? "Spiel starten" : "Weiterspielen";
+  $("#tgo").onclick = start;
+  t.addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#tgo").disabled) start(); });
+}
+boot();

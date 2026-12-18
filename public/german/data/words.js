@@ -1,0 +1,207 @@
+// Work German vocabulary: 8 units, A1 -> A2/B1.
+// noun: {id, de, pos:'n', g, pl, en, ex, exEn}
+// verb: {id, de, pos:'v', en, forms, sep, ex, exEn}
+// other: pos 'adj' | 'adv' | 'phr'
+
+export const UNITS = [
+  {
+    id: 'u1', title: 'Im Büro', en: 'At the office', level: 'A1',
+    words: [
+      { id: 'buero', de: 'Büro', pos: 'n', g: 'das', pl: 'Büros', en: 'office', ex: 'Ich arbeite heute nicht im Büro.', exEn: 'I am not working in the office today.' },
+      { id: 'kollege', de: 'Kollege', pos: 'n', g: 'der', pl: 'Kollegen', en: 'colleague (male)', ex: 'Mein Kollege heißt Jonas.', exEn: 'My colleague is called Jonas.' },
+      { id: 'kollegin', de: 'Kollegin', pos: 'n', g: 'die', pl: 'Kolleginnen', en: 'colleague (female)', ex: 'Meine Kollegin hilft mir oft.', exEn: 'My colleague often helps me.' },
+      { id: 'chef', de: 'Chef', pos: 'n', g: 'der', pl: 'Chefs', en: 'boss, manager', ex: 'Der Chef ist heute im Meeting.', exEn: 'The boss is in a meeting today.' },
+      { id: 'schreibtisch', de: 'Schreibtisch', pos: 'n', g: 'der', pl: 'Schreibtische', en: 'desk', ex: 'Mein Laptop liegt auf dem Schreibtisch.', exEn: 'My laptop is on the desk.' },
+      { id: 'firma', de: 'Firma', pos: 'n', g: 'die', pl: 'Firmen', en: 'company', ex: 'Die Firma verkauft generalüberholte Elektronik.', exEn: 'The company sells refurbished electronics.' },
+      { id: 'arbeit', de: 'Arbeit', pos: 'n', g: 'die', pl: 'Arbeiten', en: 'work, job', ex: 'Die Arbeit macht mir Spaß.', exEn: 'I enjoy the work.' },
+      { id: 'pause', de: 'Pause', pos: 'n', g: 'die', pl: 'Pausen', en: 'break', ex: 'Wir machen um zwölf Uhr Pause.', exEn: 'We take a break at twelve.' },
+      { id: 'team', de: 'Team', pos: 'n', g: 'das', pl: 'Teams', en: 'team', ex: 'Unser Team ist klein, aber gut.', exEn: 'Our team is small but good.' },
+      { id: 'aufgabe', de: 'Aufgabe', pos: 'n', g: 'die', pl: 'Aufgaben', en: 'task', ex: 'Ich habe heute drei Aufgaben.', exEn: 'I have three tasks today.' },
+      { id: 'abteilung', de: 'Abteilung', pos: 'n', g: 'die', pl: 'Abteilungen', en: 'department', ex: 'Er arbeitet in der IT-Abteilung.', exEn: 'He works in the IT department.' },
+      { id: 'arbeiten', de: 'arbeiten', pos: 'v', en: 'to work', forms: 'er arbeitet · arbeitete · hat gearbeitet', sep: false, ex: 'Ich arbeite von zu Hause.', exEn: 'I work from home.' },
+      { id: 'anfangen', de: 'anfangen', pos: 'v', en: 'to start, to begin', forms: 'er fängt an · fing an · hat angefangen', sep: true, ex: 'Ich fange um neun Uhr an.', exEn: 'I start at nine o’clock.' },
+      { id: 'helfen', de: 'helfen', pos: 'v', en: 'to help', forms: 'er hilft · half · hat geholfen', sep: false, ex: 'Kannst du mir kurz helfen?', exEn: 'Can you help me for a moment?' },
+      { id: 'brauchen', de: 'brauchen', pos: 'v', en: 'to need', forms: 'er braucht · brauchte · hat gebraucht', sep: false, ex: 'Ich brauche einen neuen Bildschirm.', exEn: 'I need a new screen.' },
+      { id: 'fertig', de: 'fertig', pos: 'adj', en: 'finished, done, ready', ex: 'Ich bin gleich fertig.', exEn: 'I am almost done.' },
+      { id: 'heute', de: 'heute', pos: 'adv', en: 'today', ex: 'Heute habe ich viele Meetings.', exEn: 'Today I have a lot of meetings.' },
+      { id: 'guten-morgen', de: 'Guten Morgen!', pos: 'phr', en: 'Good morning!', ex: 'Guten Morgen, Frau Weber!', exEn: 'Good morning, Ms Weber!' },
+      { id: 'wie-geht-es-ihnen', de: 'Wie geht es Ihnen?', pos: 'phr', en: 'How are you? (formal)', ex: 'Guten Tag, Herr Klein. Wie geht es Ihnen?', exEn: 'Hello, Mr Klein. How are you?' },
+      { id: 'bis-morgen', de: 'Bis morgen!', pos: 'phr', en: 'See you tomorrow!', ex: 'Schönen Feierabend und bis morgen!', exEn: 'Have a nice evening and see you tomorrow!' }
+    ]
+  },
+  {
+    id: 'u2', title: 'Zahlen, Zeit & Termine', en: 'Numbers, time & appointments', level: 'A1',
+    words: [
+      { id: 'termin', de: 'Termin', pos: 'n', g: 'der', pl: 'Termine', en: 'appointment, meeting slot', ex: 'Ich habe um drei Uhr einen Termin.', exEn: 'I have an appointment at three o’clock.' },
+      { id: 'uhr', de: 'Uhr', pos: 'n', g: 'die', pl: 'Uhren', en: 'clock, watch; o’clock', ex: 'Das Meeting ist um zehn Uhr.', exEn: 'The meeting is at ten o’clock.' },
+      { id: 'stunde', de: 'Stunde', pos: 'n', g: 'die', pl: 'Stunden', en: 'hour', ex: 'Der Bericht dauert eine Stunde.', exEn: 'The report takes an hour.' },
+      { id: 'minute', de: 'Minute', pos: 'n', g: 'die', pl: 'Minuten', en: 'minute', ex: 'Ich komme fünf Minuten später.', exEn: 'I will be five minutes late.' },
+      { id: 'woche', de: 'Woche', pos: 'n', g: 'die', pl: 'Wochen', en: 'week', ex: 'Diese Woche ist sehr voll.', exEn: 'This week is very busy.' },
+      { id: 'monat', de: 'Monat', pos: 'n', g: 'der', pl: 'Monate', en: 'month', ex: 'Wir machen den Bericht jeden Monat.', exEn: 'We do the report every month.' },
+      { id: 'tag', de: 'Tag', pos: 'n', g: 'der', pl: 'Tage', en: 'day', ex: 'Wie war dein Tag?', exEn: 'How was your day?' },
+      { id: 'kalender', de: 'Kalender', pos: 'n', g: 'der', pl: 'Kalender', en: 'calendar', ex: 'Ich schaue kurz in meinen Kalender.', exEn: 'I will quickly check my calendar.' },
+      { id: 'feierabend', de: 'Feierabend', pos: 'n', g: 'der', pl: 'Feierabende', en: 'end of the working day', ex: 'Um 17 Uhr habe ich Feierabend.', exEn: 'I finish work at 5 pm.' },
+      { id: 'urlaub', de: 'Urlaub', pos: 'n', g: 'der', pl: 'Urlaube', en: 'holiday, vacation', ex: 'Nächste Woche bin ich im Urlaub.', exEn: 'Next week I am on holiday.' },
+      { id: 'wochenende', de: 'Wochenende', pos: 'n', g: 'das', pl: 'Wochenenden', en: 'weekend', ex: 'Schönes Wochenende!', exEn: 'Have a nice weekend!' },
+      { id: 'dauern', de: 'dauern', pos: 'v', en: 'to take (time), to last', forms: 'es dauert · dauerte · hat gedauert', sep: false, ex: 'Das Meeting dauert 30 Minuten.', exEn: 'The meeting lasts 30 minutes.' },
+      { id: 'verschieben', de: 'verschieben', pos: 'v', en: 'to postpone, to reschedule', forms: 'er verschiebt · verschob · hat verschoben', sep: false, ex: 'Können wir den Termin verschieben?', exEn: 'Can we reschedule the appointment?' },
+      { id: 'passen', de: 'passen', pos: 'v', en: 'to suit, to fit', forms: 'es passt · passte · hat gepasst', sep: false, ex: 'Passt Ihnen Dienstag um zehn Uhr?', exEn: 'Does Tuesday at ten suit you?' },
+      { id: 'spaet', de: 'spät', pos: 'adj', en: 'late', ex: 'Entschuldigung, ich bin zu spät.', exEn: 'Sorry, I am late.' },
+      { id: 'frueh', de: 'früh', pos: 'adj', en: 'early', ex: 'Morgen fange ich früh an.', exEn: 'Tomorrow I am starting early.' },
+      { id: 'puenktlich', de: 'pünktlich', pos: 'adj', en: 'on time, punctual', ex: 'Das Meeting beginnt pünktlich.', exEn: 'The meeting starts on time.' },
+      { id: 'morgen', de: 'morgen', pos: 'adv', en: 'tomorrow', ex: 'Morgen habe ich keine Zeit.', exEn: 'Tomorrow I have no time.' },
+      { id: 'jetzt', de: 'jetzt', pos: 'adv', en: 'now', ex: 'Hast du jetzt kurz Zeit?', exEn: 'Do you have a moment now?' },
+      { id: 'wie-spaet-ist-es', de: 'Wie spät ist es?', pos: 'phr', en: 'What time is it?', ex: 'Wie spät ist es? – Es ist halb zehn.', exEn: 'What time is it? – It is half past nine.' }
+    ]
+  },
+  {
+    id: 'u3', title: 'Daten & Berichte', en: 'Data & reports', level: 'A2',
+    words: [
+      { id: 'bericht', de: 'Bericht', pos: 'n', g: 'der', pl: 'Berichte', en: 'report', ex: 'Der Bericht ist fertig.', exEn: 'The report is finished.' },
+      { id: 'tabelle', de: 'Tabelle', pos: 'n', g: 'die', pl: 'Tabellen', en: 'table, spreadsheet', ex: 'Die Tabelle hat zu viele Spalten.', exEn: 'The table has too many columns.' },
+      { id: 'spalte', de: 'Spalte', pos: 'n', g: 'die', pl: 'Spalten', en: 'column', ex: 'In Spalte B stehen die Preise.', exEn: 'The prices are in column B.' },
+      { id: 'zeile', de: 'Zeile', pos: 'n', g: 'die', pl: 'Zeilen', en: 'row, line', ex: 'In Zeile 5 fehlt ein Wert.', exEn: 'A value is missing in row 5.' },
+      { id: 'zahl', de: 'Zahl', pos: 'n', g: 'die', pl: 'Zahlen', en: 'number, figure', ex: 'Die Zahlen sind diese Woche besser.', exEn: 'The figures are better this week.' },
+      { id: 'umsatz', de: 'Umsatz', pos: 'n', g: 'der', pl: 'Umsätze', en: 'revenue, sales', ex: 'Der Umsatz ist im März gestiegen.', exEn: 'Revenue rose in March.' },
+      { id: 'ergebnis', de: 'Ergebnis', pos: 'n', g: 'das', pl: 'Ergebnisse', en: 'result', ex: 'Ich schicke dir die Ergebnisse morgen.', exEn: 'I will send you the results tomorrow.' },
+      { id: 'diagramm', de: 'Diagramm', pos: 'n', g: 'das', pl: 'Diagramme', en: 'chart, diagram', ex: 'Das Diagramm zeigt die Retouren pro Monat.', exEn: 'The chart shows the returns per month.' },
+      { id: 'fehler', de: 'Fehler', pos: 'n', g: 'der', pl: 'Fehler', en: 'error, mistake', ex: 'Ich habe einen Fehler in der Formel gefunden.', exEn: 'I found a mistake in the formula.' },
+      { id: 'prozent', de: 'Prozent', pos: 'n', g: 'das', pl: 'Prozente', en: 'percent', ex: 'Die Retouren sind um zehn Prozent gesunken.', exEn: 'Returns fell by ten percent.' },
+      { id: 'datenbank', de: 'Datenbank', pos: 'n', g: 'die', pl: 'Datenbanken', en: 'database', ex: 'Die Daten kommen direkt aus der Datenbank.', exEn: 'The data comes straight from the database.' },
+      { id: 'datensatz', de: 'Datensatz', pos: 'n', g: 'der', pl: 'Datensätze', en: 'record, data set', ex: 'Die Tabelle hat 5000 Datensätze.', exEn: 'The table has 5000 records.' },
+      { id: 'kennzahl', de: 'Kennzahl', pos: 'n', g: 'die', pl: 'Kennzahlen', en: 'key figure, KPI', ex: 'Das Dashboard zeigt die wichtigsten Kennzahlen.', exEn: 'The dashboard shows the most important KPIs.' },
+      { id: 'analysieren', de: 'analysieren', pos: 'v', en: 'to analyse', forms: 'er analysiert · analysierte · hat analysiert', sep: false, ex: 'Ich analysiere die Verkaufszahlen.', exEn: 'I analyse the sales figures.' },
+      { id: 'pruefen', de: 'prüfen', pos: 'v', en: 'to check', forms: 'er prüft · prüfte · hat geprüft', sep: false, ex: 'Kannst du die Zahlen bitte prüfen?', exEn: 'Can you check the figures, please?' },
+      { id: 'zeigen', de: 'zeigen', pos: 'v', en: 'to show', forms: 'er zeigt · zeigte · hat gezeigt', sep: false, ex: 'Der Bericht zeigt die Zahlen von letzter Woche.', exEn: 'The report shows last week’s figures.' },
+      { id: 'steigen', de: 'steigen', pos: 'v', en: 'to rise, to go up', forms: 'er steigt · stieg · ist gestiegen', sep: false, ex: 'Die Bestellungen steigen jeden Monat.', exEn: 'Orders go up every month.' },
+      { id: 'sinken', de: 'sinken', pos: 'v', en: 'to fall, to drop', forms: 'er sinkt · sank · ist gesunken', sep: false, ex: 'Die Retourenquote ist gesunken.', exEn: 'The return rate has dropped.' },
+      { id: 'genau', de: 'genau', pos: 'adj', en: 'exact, accurate', ex: 'Die Zahlen müssen genau sein.', exEn: 'The figures have to be accurate.' },
+      { id: 'aktuell', de: 'aktuell', pos: 'adj', en: 'current, up to date', ex: 'Ist der Bericht aktuell?', exEn: 'Is the report up to date?' }
+    ]
+  },
+  {
+    id: 'u4', title: 'Computer & Tools', en: 'Computers & tools', level: 'A1',
+    words: [
+      { id: 'computer', de: 'Computer', pos: 'n', g: 'der', pl: 'Computer', en: 'computer', ex: 'Mein Computer ist sehr alt.', exEn: 'My computer is very old.' },
+      { id: 'laptop', de: 'Laptop', pos: 'n', g: 'der', pl: 'Laptops', en: 'laptop', ex: 'Ich arbeite mit einem Laptop.', exEn: 'I work on a laptop.' },
+      { id: 'bildschirm', de: 'Bildschirm', pos: 'n', g: 'der', pl: 'Bildschirme', en: 'screen, monitor', ex: 'Kannst du deinen Bildschirm teilen?', exEn: 'Can you share your screen?' },
+      { id: 'datei', de: 'Datei', pos: 'n', g: 'die', pl: 'Dateien', en: 'file', ex: 'Ich schicke dir die Datei per E-Mail.', exEn: 'I will send you the file by email.' },
+      { id: 'ordner', de: 'Ordner', pos: 'n', g: 'der', pl: 'Ordner', en: 'folder', ex: 'Speichere die Datei bitte in diesem Ordner.', exEn: 'Please save the file in this folder.' },
+      { id: 'passwort', de: 'Passwort', pos: 'n', g: 'das', pl: 'Passwörter', en: 'password', ex: 'Ich habe mein Passwort vergessen.', exEn: 'I have forgotten my password.' },
+      { id: 'programm', de: 'Programm', pos: 'n', g: 'das', pl: 'Programme', en: 'program, software', ex: 'Welches Programm benutzt du für die Berichte?', exEn: 'Which program do you use for the reports?' },
+      { id: 'tastatur', de: 'Tastatur', pos: 'n', g: 'die', pl: 'Tastaturen', en: 'keyboard', ex: 'Die Tastatur hat keine Umlaute.', exEn: 'The keyboard has no umlauts.' },
+      { id: 'maus', de: 'Maus', pos: 'n', g: 'die', pl: 'Mäuse', en: 'mouse', ex: 'Die Maus funktioniert nicht.', exEn: 'The mouse is not working.' },
+      { id: 'internet', de: 'Internet', pos: 'n', g: 'das', pl: '', en: 'internet', ex: 'Das Internet ist heute sehr langsam.', exEn: 'The internet is very slow today.' },
+      { id: 'link', de: 'Link', pos: 'n', g: 'der', pl: 'Links', en: 'link', ex: 'Ich schicke dir den Link im Chat.', exEn: 'I will send you the link in the chat.' },
+      { id: 'formel', de: 'Formel', pos: 'n', g: 'die', pl: 'Formeln', en: 'formula', ex: 'Die Formel in Excel funktioniert nicht.', exEn: 'The formula in Excel is not working.' },
+      { id: 'speichern', de: 'speichern', pos: 'v', en: 'to save', forms: 'er speichert · speicherte · hat gespeichert', sep: false, ex: 'Hast du die Datei gespeichert?', exEn: 'Have you saved the file?' },
+      { id: 'oeffnen', de: 'öffnen', pos: 'v', en: 'to open', forms: 'er öffnet · öffnete · hat geöffnet', sep: false, ex: 'Ich kann den Anhang nicht öffnen.', exEn: 'I cannot open the attachment.' },
+      { id: 'herunterladen', de: 'herunterladen', pos: 'v', en: 'to download', forms: 'er lädt herunter · lud herunter · hat heruntergeladen', sep: true, ex: 'Du kannst den Bericht hier herunterladen.', exEn: 'You can download the report here.' },
+      { id: 'funktionieren', de: 'funktionieren', pos: 'v', en: 'to work, to function', forms: 'es funktioniert · funktionierte · hat funktioniert', sep: false, ex: 'Das neue Dashboard funktioniert gut.', exEn: 'The new dashboard works well.' },
+      { id: 'einloggen', de: 'sich einloggen', pos: 'v', en: 'to log in', forms: 'er loggt sich ein · loggte sich ein · hat sich eingeloggt', sep: true, ex: 'Ich kann mich nicht einloggen.', exEn: 'I cannot log in.' },
+      { id: 'automatisieren', de: 'automatisieren', pos: 'v', en: 'to automate', forms: 'er automatisiert · automatisierte · hat automatisiert', sep: false, ex: 'Ich automatisiere den Bericht mit Python.', exEn: 'I am automating the report with Python.' },
+      { id: 'langsam', de: 'langsam', pos: 'adj', en: 'slow; slowly', ex: 'Können Sie bitte langsam sprechen?', exEn: 'Could you speak slowly, please?' },
+      { id: 'kaputt', de: 'kaputt', pos: 'adj', en: 'broken', ex: 'Mein Headset ist kaputt.', exEn: 'My headset is broken.' }
+    ]
+  },
+  {
+    id: 'u5', title: 'Meetings', en: 'Meetings', level: 'A2',
+    words: [
+      { id: 'meeting', de: 'Meeting', pos: 'n', g: 'das', pl: 'Meetings', en: 'meeting', ex: 'Das Meeting fängt gleich an.', exEn: 'The meeting is about to start.' },
+      { id: 'besprechung', de: 'Besprechung', pos: 'n', g: 'die', pl: 'Besprechungen', en: 'meeting, discussion', ex: 'Herr Klein ist noch in einer Besprechung.', exEn: 'Mr Klein is still in a meeting.' },
+      { id: 'frage', de: 'Frage', pos: 'n', g: 'die', pl: 'Fragen', en: 'question', ex: 'Gibt es noch Fragen?', exEn: 'Are there any more questions?' },
+      { id: 'idee', de: 'Idee', pos: 'n', g: 'die', pl: 'Ideen', en: 'idea', ex: 'Das ist eine gute Idee!', exEn: 'That is a good idea!' },
+      { id: 'vorschlag', de: 'Vorschlag', pos: 'n', g: 'der', pl: 'Vorschläge', en: 'suggestion, proposal', ex: 'Ich habe einen Vorschlag.', exEn: 'I have a suggestion.' },
+      { id: 'ziel', de: 'Ziel', pos: 'n', g: 'das', pl: 'Ziele', en: 'goal, target', ex: 'Was ist unser Ziel für dieses Quartal?', exEn: 'What is our goal for this quarter?' },
+      { id: 'projekt', de: 'Projekt', pos: 'n', g: 'das', pl: 'Projekte', en: 'project', ex: 'Das Projekt ist fast fertig.', exEn: 'The project is almost finished.' },
+      { id: 'tagesordnung', de: 'Tagesordnung', pos: 'n', g: 'die', pl: 'Tagesordnungen', en: 'agenda', ex: 'Was steht heute auf der Tagesordnung?', exEn: 'What is on the agenda today?' },
+      { id: 'protokoll', de: 'Protokoll', pos: 'n', g: 'das', pl: 'Protokolle', en: 'minutes (of a meeting)', ex: 'Wer schreibt heute das Protokoll?', exEn: 'Who is taking the minutes today?' },
+      { id: 'meinung', de: 'Meinung', pos: 'n', g: 'die', pl: 'Meinungen', en: 'opinion', ex: 'Was ist deine Meinung?', exEn: 'What is your opinion?' },
+      { id: 'besprechen', de: 'besprechen', pos: 'v', en: 'to discuss', forms: 'er bespricht · besprach · hat besprochen', sep: false, ex: 'Wir besprechen das morgen im Team.', exEn: 'We will discuss that tomorrow in the team.' },
+      { id: 'teilnehmen', de: 'teilnehmen', pos: 'v', en: 'to take part, to attend', forms: 'er nimmt teil · nahm teil · hat teilgenommen', sep: true, ex: 'Ich nehme heute am Meeting teil.', exEn: 'I am attending the meeting today.' },
+      { id: 'vorstellen', de: 'vorstellen', pos: 'v', en: 'to present, to introduce', forms: 'er stellt vor · stellte vor · hat vorgestellt', sep: true, ex: 'Ich stelle heute das neue Dashboard vor.', exEn: 'Today I am presenting the new dashboard.' },
+      { id: 'zustimmen', de: 'zustimmen', pos: 'v', en: 'to agree', forms: 'er stimmt zu · stimmte zu · hat zugestimmt', sep: true, ex: 'Da stimme ich dir zu.', exEn: 'I agree with you on that.' },
+      { id: 'erklaeren', de: 'erklären', pos: 'v', en: 'to explain', forms: 'er erklärt · erklärte · hat erklärt', sep: false, ex: 'Kannst du das noch einmal erklären?', exEn: 'Can you explain that again?' },
+      { id: 'wichtig', de: 'wichtig', pos: 'adj', en: 'important', ex: 'Dieser Punkt ist sehr wichtig.', exEn: 'This point is very important.' },
+      { id: 'einverstanden', de: 'einverstanden', pos: 'adj', en: 'agreed, OK with it', ex: 'Ich bin einverstanden.', exEn: 'I agree. / That is fine with me.' },
+      { id: 'meiner-meinung-nach', de: 'Meiner Meinung nach …', pos: 'phr', en: 'In my opinion …', ex: 'Meiner Meinung nach ist das Dashboard zu voll.', exEn: 'In my opinion the dashboard is too full.' },
+      { id: 'koennen-sie-das-wiederholen', de: 'Können Sie das bitte wiederholen?', pos: 'phr', en: 'Could you repeat that, please?', ex: 'Entschuldigung, können Sie das bitte wiederholen?', exEn: 'Sorry, could you repeat that, please?' },
+      { id: 'ich-habe-eine-frage', de: 'Ich habe eine Frage.', pos: 'phr', en: 'I have a question.', ex: 'Ich habe eine Frage zu Folie drei.', exEn: 'I have a question about slide three.' }
+    ]
+  },
+  {
+    id: 'u6', title: 'E-Mails & Anrufe', en: 'Emails & phone calls', level: 'A2',
+    words: [
+      { id: 'e-mail', de: 'E-Mail', pos: 'n', g: 'die', pl: 'E-Mails', en: 'email', ex: 'Ich schreibe dem Kunden eine E-Mail.', exEn: 'I am writing the customer an email.' },
+      { id: 'anhang', de: 'Anhang', pos: 'n', g: 'der', pl: 'Anhänge', en: 'attachment', ex: 'Im Anhang finden Sie den Bericht.', exEn: 'Please find the report attached.' },
+      { id: 'betreff', de: 'Betreff', pos: 'n', g: 'der', pl: 'Betreffe', en: 'subject (of an email)', ex: 'Bitte schreiben Sie die Bestellnummer in den Betreff.', exEn: 'Please put the order number in the subject line.' },
+      { id: 'antwort', de: 'Antwort', pos: 'n', g: 'die', pl: 'Antworten', en: 'answer, reply', ex: 'Danke für die schnelle Antwort!', exEn: 'Thanks for the quick reply!' },
+      { id: 'anruf', de: 'Anruf', pos: 'n', g: 'der', pl: 'Anrufe', en: 'phone call', ex: 'Ich hatte heute schon zehn Anrufe.', exEn: 'I have already had ten calls today.' },
+      { id: 'telefonnummer', de: 'Telefonnummer', pos: 'n', g: 'die', pl: 'Telefonnummern', en: 'phone number', ex: 'Wie ist Ihre Telefonnummer?', exEn: 'What is your phone number?' },
+      { id: 'nachricht', de: 'Nachricht', pos: 'n', g: 'die', pl: 'Nachrichten', en: 'message', ex: 'Ich habe dir eine Nachricht geschickt.', exEn: 'I have sent you a message.' },
+      { id: 'anrufen', de: 'anrufen', pos: 'v', en: 'to call (on the phone)', forms: 'er ruft an · rief an · hat angerufen', sep: true, ex: 'Ich rufe den Kunden morgen an.', exEn: 'I will call the customer tomorrow.' },
+      { id: 'schreiben', de: 'schreiben', pos: 'v', en: 'to write', forms: 'er schreibt · schrieb · hat geschrieben', sep: false, ex: 'Ich schreibe gerade eine E-Mail.', exEn: 'I am writing an email right now.' },
+      { id: 'schicken', de: 'schicken', pos: 'v', en: 'to send', forms: 'er schickt · schickte · hat geschickt', sep: false, ex: 'Kannst du mir die Datei schicken?', exEn: 'Can you send me the file?' },
+      { id: 'antworten', de: 'antworten', pos: 'v', en: 'to answer, to reply', forms: 'er antwortet · antwortete · hat geantwortet', sep: false, ex: 'Ich antworte Ihnen bis morgen.', exEn: 'I will reply to you by tomorrow.' },
+      { id: 'zurueckrufen', de: 'zurückrufen', pos: 'v', en: 'to call back', forms: 'er ruft zurück · rief zurück · hat zurückgerufen', sep: true, ex: 'Kann ich Sie in zehn Minuten zurückrufen?', exEn: 'Can I call you back in ten minutes?' },
+      { id: 'erreichen', de: 'erreichen', pos: 'v', en: 'to reach (someone)', forms: 'er erreicht · erreichte · hat erreicht', sep: false, ex: 'Ich kann ihn telefonisch nicht erreichen.', exEn: 'I cannot reach him by phone.' },
+      { id: 'melden', de: 'sich melden', pos: 'v', en: 'to get in touch', forms: 'er meldet sich · meldete sich · hat sich gemeldet', sep: false, ex: 'Ich melde mich morgen bei Ihnen.', exEn: 'I will get in touch with you tomorrow.' },
+      { id: 'sehr-geehrte-damen-und-herren', de: 'Sehr geehrte Damen und Herren,', pos: 'phr', en: 'Dear Sir or Madam,', ex: 'Sehr geehrte Damen und Herren, vielen Dank für Ihre Anfrage.', exEn: 'Dear Sir or Madam, thank you for your enquiry.' },
+      { id: 'mit-freundlichen-gruessen', de: 'Mit freundlichen Grüßen', pos: 'phr', en: 'Kind regards (formal email ending)', ex: 'Mit freundlichen Grüßen, Mohamed', exEn: 'Kind regards, Mohamed' },
+      { id: 'vielen-dank-fuer-ihre-nachricht', de: 'Vielen Dank für Ihre Nachricht.', pos: 'phr', en: 'Thank you for your message.', ex: 'Vielen Dank für Ihre Nachricht. Ich kümmere mich darum.', exEn: 'Thank you for your message. I will take care of it.' },
+      { id: 'einen-moment-bitte', de: 'Einen Moment, bitte.', pos: 'phr', en: 'One moment, please.', ex: 'Einen Moment, bitte. Ich verbinde Sie.', exEn: 'One moment, please. I will put you through.' },
+      { id: 'dringend', de: 'dringend', pos: 'adj', en: 'urgent', ex: 'Die Anfrage ist dringend.', exEn: 'The request is urgent.' },
+      { id: 'leider', de: 'leider', pos: 'adv', en: 'unfortunately', ex: 'Leider kann ich heute nicht.', exEn: 'Unfortunately I cannot make it today.' }
+    ]
+  },
+  {
+    id: 'u7', title: 'Kunden & Bestellungen', en: 'Customers & orders', level: 'A2',
+    words: [
+      { id: 'kunde', de: 'Kunde', pos: 'n', g: 'der', pl: 'Kunden', en: 'customer (male)', ex: 'Der Kunde wartet auf eine Antwort.', exEn: 'The customer is waiting for an answer.' },
+      { id: 'bestellung', de: 'Bestellung', pos: 'n', g: 'die', pl: 'Bestellungen', en: 'order', ex: 'Wir haben heute 200 Bestellungen.', exEn: 'We have 200 orders today.' },
+      { id: 'bestellnummer', de: 'Bestellnummer', pos: 'n', g: 'die', pl: 'Bestellnummern', en: 'order number', ex: 'Wie ist Ihre Bestellnummer?', exEn: 'What is your order number?' },
+      { id: 'lieferung', de: 'Lieferung', pos: 'n', g: 'die', pl: 'Lieferungen', en: 'delivery', ex: 'Die Lieferung dauert drei Tage.', exEn: 'Delivery takes three days.' },
+      { id: 'paket', de: 'Paket', pos: 'n', g: 'das', pl: 'Pakete', en: 'parcel, package', ex: 'Das Paket ist heute angekommen.', exEn: 'The parcel arrived today.' },
+      { id: 'rechnung', de: 'Rechnung', pos: 'n', g: 'die', pl: 'Rechnungen', en: 'invoice, bill', ex: 'Die Rechnung finden Sie im Anhang.', exEn: 'You will find the invoice attached.' },
+      { id: 'ruecksendung', de: 'Rücksendung', pos: 'n', g: 'die', pl: 'Rücksendungen', en: 'return (sending back)', ex: 'Die Rücksendung ist kostenlos.', exEn: 'The return is free of charge.' },
+      { id: 'retoure', de: 'Retoure', pos: 'n', g: 'die', pl: 'Retouren', en: 'return (returned item)', ex: 'Wir bekommen viele Retouren nach Weihnachten.', exEn: 'We get a lot of returns after Christmas.' },
+      { id: 'erstattung', de: 'Erstattung', pos: 'n', g: 'die', pl: 'Erstattungen', en: 'refund', ex: 'Die Erstattung dauert fünf bis sieben Tage.', exEn: 'The refund takes five to seven days.' },
+      { id: 'reklamation', de: 'Reklamation', pos: 'n', g: 'die', pl: 'Reklamationen', en: 'complaint, claim', ex: 'Der Kunde hat eine Reklamation.', exEn: 'The customer has a complaint.' },
+      { id: 'garantie', de: 'Garantie', pos: 'n', g: 'die', pl: 'Garantien', en: 'warranty, guarantee', ex: 'Das Gerät hat ein Jahr Garantie.', exEn: 'The device has a one-year warranty.' },
+      { id: 'geraet', de: 'Gerät', pos: 'n', g: 'das', pl: 'Geräte', en: 'device', ex: 'Das Gerät funktioniert nicht mehr.', exEn: 'The device does not work any more.' },
+      { id: 'bestellen', de: 'bestellen', pos: 'v', en: 'to order', forms: 'er bestellt · bestellte · hat bestellt', sep: false, ex: 'Der Kunde hat zwei Handys bestellt.', exEn: 'The customer ordered two phones.' },
+      { id: 'liefern', de: 'liefern', pos: 'v', en: 'to deliver', forms: 'er liefert · lieferte · hat geliefert', sep: false, ex: 'Wir liefern in zwei bis drei Tagen.', exEn: 'We deliver in two to three days.' },
+      { id: 'zurueckschicken', de: 'zurückschicken', pos: 'v', en: 'to send back, to return', forms: 'er schickt zurück · schickte zurück · hat zurückgeschickt', sep: true, ex: 'Sie können das Gerät innerhalb von 30 Tagen zurückschicken.', exEn: 'You can return the device within 30 days.' },
+      { id: 'erstatten', de: 'erstatten', pos: 'v', en: 'to refund', forms: 'er erstattet · erstattete · hat erstattet', sep: false, ex: 'Wir erstatten Ihnen den vollen Preis.', exEn: 'We will refund you the full price.' },
+      { id: 'beschweren', de: 'sich beschweren', pos: 'v', en: 'to complain', forms: 'er beschwert sich · beschwerte sich · hat sich beschwert', sep: false, ex: 'Der Kunde beschwert sich über die Lieferzeit.', exEn: 'The customer is complaining about the delivery time.' },
+      { id: 'defekt', de: 'defekt', pos: 'adj', en: 'faulty, defective', ex: 'Der Akku ist defekt.', exEn: 'The battery is faulty.' },
+      { id: 'gebraucht', de: 'gebraucht', pos: 'adj', en: 'used, second-hand', ex: 'Ein gebrauchtes Handy ist billiger.', exEn: 'A used phone is cheaper.' },
+      { id: 'generalueberholt', de: 'generalüberholt', pos: 'adj', en: 'refurbished', ex: 'Alle Geräte sind generalüberholt und geprüft.', exEn: 'All devices are refurbished and tested.' }
+    ]
+  },
+  {
+    id: 'u8', title: 'Bewerbung & Vorstellungsgespräch', en: 'Job application & interview', level: 'B1',
+    words: [
+      { id: 'bewerbung', de: 'Bewerbung', pos: 'n', g: 'die', pl: 'Bewerbungen', en: 'job application', ex: 'Ich habe meine Bewerbung gestern geschickt.', exEn: 'I sent my application yesterday.' },
+      { id: 'lebenslauf', de: 'Lebenslauf', pos: 'n', g: 'der', pl: 'Lebensläufe', en: 'CV, résumé', ex: 'Mein Lebenslauf ist auf Englisch und Deutsch.', exEn: 'My CV is in English and German.' },
+      { id: 'vorstellungsgespraech', de: 'Vorstellungsgespräch', pos: 'n', g: 'das', pl: 'Vorstellungsgespräche', en: 'job interview', ex: 'Am Montag habe ich ein Vorstellungsgespräch.', exEn: 'On Monday I have a job interview.' },
+      { id: 'stelle', de: 'Stelle', pos: 'n', g: 'die', pl: 'Stellen', en: 'position, job', ex: 'Ich interessiere mich für die Stelle als Datenanalyst.', exEn: 'I am interested in the data analyst position.' },
+      { id: 'erfahrung', de: 'Erfahrung', pos: 'n', g: 'die', pl: 'Erfahrungen', en: 'experience', ex: 'Ich habe drei Jahre Erfahrung mit SQL.', exEn: 'I have three years of experience with SQL.' },
+      { id: 'staerke', de: 'Stärke', pos: 'n', g: 'die', pl: 'Stärken', en: 'strength', ex: 'Meine Stärke ist die Datenanalyse.', exEn: 'My strength is data analysis.' },
+      { id: 'schwaeche', de: 'Schwäche', pos: 'n', g: 'die', pl: 'Schwächen', en: 'weakness', ex: 'Meine Schwäche ist, dass ich manchmal ungeduldig bin.', exEn: 'My weakness is that I am sometimes impatient.' },
+      { id: 'gehalt', de: 'Gehalt', pos: 'n', g: 'das', pl: 'Gehälter', en: 'salary', ex: 'Das Gehalt besprechen wir später.', exEn: 'We will discuss the salary later.' },
+      { id: 'vertrag', de: 'Vertrag', pos: 'n', g: 'der', pl: 'Verträge', en: 'contract', ex: 'Der Vertrag ist unbefristet.', exEn: 'The contract is permanent.' },
+      { id: 'kenntnis', de: 'Kenntnis', pos: 'n', g: 'die', pl: 'Kenntnisse', en: 'knowledge (plural Kenntnisse = skills)', ex: 'Ich habe gute Kenntnisse in Excel und Python.', exEn: 'I have good skills in Excel and Python.' },
+      { id: 'zeugnis', de: 'Zeugnis', pos: 'n', g: 'das', pl: 'Zeugnisse', en: 'certificate, reference', ex: 'Bitte schicken Sie uns auch Ihre Zeugnisse.', exEn: 'Please also send us your certificates.' },
+      { id: 'bewerben', de: 'sich bewerben', pos: 'v', en: 'to apply (for a job)', forms: 'er bewirbt sich · bewarb sich · hat sich beworben', sep: false, ex: 'Ich bewerbe mich bei einer Firma in Berlin.', exEn: 'I am applying to a company in Berlin.' },
+      { id: 'studieren', de: 'studieren', pos: 'v', en: 'to study (at university)', forms: 'er studiert · studierte · hat studiert', sep: false, ex: 'Ich habe in Kairo studiert.', exEn: 'I studied in Cairo.' },
+      { id: 'verdienen', de: 'verdienen', pos: 'v', en: 'to earn', forms: 'er verdient · verdiente · hat verdient', sep: false, ex: 'Wie viel verdient ein Datenanalyst in Deutschland?', exEn: 'How much does a data analyst earn in Germany?' },
+      { id: 'umziehen', de: 'umziehen', pos: 'v', en: 'to move (house)', forms: 'er zieht um · zog um · ist umgezogen', sep: true, ex: 'Ich möchte nach Deutschland umziehen.', exEn: 'I would like to move to Germany.' },
+      { id: 'zuverlaessig', de: 'zuverlässig', pos: 'adj', en: 'reliable', ex: 'Ich bin zuverlässig und pünktlich.', exEn: 'I am reliable and punctual.' },
+      { id: 'selbststaendig', de: 'selbstständig', pos: 'adj', en: 'independent(ly); self-employed', ex: 'Ich arbeite gern selbstständig.', exEn: 'I like working independently.' },
+      { id: 'teamfaehig', de: 'teamfähig', pos: 'adj', en: 'good at teamwork', ex: 'Wir suchen eine teamfähige Person.', exEn: 'We are looking for someone who works well in a team.' },
+      { id: 'was-sind-ihre-staerken', de: 'Was sind Ihre Stärken?', pos: 'phr', en: 'What are your strengths?', ex: 'Was sind Ihre Stärken? – Ich lerne schnell.', exEn: 'What are your strengths? – I learn quickly.' },
+      { id: 'warum-moechten-sie-bei-uns-arbeiten', de: 'Warum möchten Sie bei uns arbeiten?', pos: 'phr', en: 'Why do you want to work for us?', ex: 'Warum möchten Sie bei uns arbeiten? – Weil mich E-Commerce interessiert.', exEn: 'Why do you want to work for us? – Because I am interested in e-commerce.' }
+    ]
+  }
+];

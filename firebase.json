@@ -4,7 +4,8 @@
     "public": "dist",
     "cleanUrls": true,
     "redirects": [
-      { "source": "/", "destination": "/app", "type": 302 }
+      { "source": "/", "destination": "/app", "type": 302 },
+      { "source": "/german", "destination": "/german/", "type": 301 }
     ],
     "headers": [
       { "source": "/assets/**", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },

@@ -1,5 +1,17 @@
 # React + TypeScript + Vite
 
+## German practice app (`/german/`)
+
+Mohamed's own work-German trainer (A1 → B1), built on a new shared engine that
+the English app will move to later.
+
+- `public/engine/` — shared, language-neutral: `store.js` (per-user local + Firestore
+  sync, one doc per item), `srs.js` (spaced repetition), `grade.js` (German-aware
+  answer checking), `speech.js` (TTS, speech recognition, recorder), `util.js`.
+- `public/german/` — the app (`index.html`, `app.js`) and its content in `data/`.
+- Firestore: needs the rule in [`firestore-rules-learn.md`](firestore-rules-learn.md).
+- Open locally: `npm run dev`, then http://localhost:5173/german/
+
 ## Teaching plan (Mohammed · A2 → B1)
 
 A bilingual **English / العربية** 6-month teaching plan built from the learner's

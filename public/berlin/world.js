@@ -728,14 +728,16 @@ area("flat", {
     const ceil = plane(7, 6, mat("#f5f5f4")); ceil.rotation.x = Math.PI / 2; ceil.position.y = 2.9; G.add(ceil);
     // window on the left wall: evening light
     const win = textPlane([{ t: "· · ·  ·  · ·", size: 0.12, color: "#fde68a" }, { t: "·  · ·   ·", size: 0.12, color: "#fcd34d" }], { w: 1.4, h: 1.5, bg: "#0f1c3f" }); win.material.emissiveIntensity = 0.9; win.position.set(-3.48, 1.55, -0.8); win.rotation.y = Math.PI / 2; G.add(win);
+    a.nightWin = win;
+    a.dayWin = textPlane([{ t: " ", size: 0.1 }], { w: 1.4, h: 1.5, bg: "#bfdcf5" }); a.dayWin.material.emissiveIntensity = 1.1; a.dayWin.position.copy(win.position); a.dayWin.rotation.y = Math.PI / 2; a.dayWin.visible = false; G.add(a.dayWin);
     const frame = mat("#fafaf9");
     G.add(box(0.06, 1.6, 0.06, frame, -3.46, 1.55, -0.8), box(0.06, 0.06, 1.5, frame, -3.46, 1.55, -0.8));
     const amb = new THREE.HemisphereLight(0xfff7ed, 0x3f3f46, 0.35); G.add(amb);
-    const lamp = new THREE.PointLight(0xffe2b8, 9, 10); lamp.position.set(0, 2.4, 0); lamp.castShadow = !lowGfx(); G.add(lamp);
+    const lamp = new THREE.PointLight(0xffe2b8, 9, 10); lamp.position.set(0, 2.4, 0); lamp.castShadow = !lowGfx(); G.add(lamp); a.lamp = lamp; a.amb = amb;
     await put(a, "modern_ceiling_lamp_01", { x: 0, y: 2.9 - 0.02, z: 0 }).then((o) => { const b = bbox(o); o.position.y -= b.max.y - 2.9; });
     // furniture
     await put(a, "sofa_02", { x: -2.85, z: 0.6, ry: Math.PI / 2 }); collider(a, -2.85, 0.6, 1.0, 2.1);
-    await put(a, "modern_coffee_table_01", { x: -1.6, z: 0.6 }); collider(a, -1.6, 0.6, 0.7, 1.0);
+    const ctab = await put(a, "modern_coffee_table_01", { x: -1.6, z: 0.6 }); collider(a, -1.6, 0.6, 0.7, 1.0); const ctb = bbox(ctab);
     const shelf = await put(a, "wooden_bookshelf_worn", { x: -1.4, z: -2.75 }); const sb = bbox(shelf); collider(a, -1.4, -2.75, sb.max.x - sb.min.x, 0.6);
     // the book (Bremer Stadtmusikanten), red spine sticking out
     // fill the shelf with books (board tops measured from the model)
@@ -763,6 +765,15 @@ area("flat", {
     a.note = textPlane([{ t: "Hallo!", size: 0.035 }, { t: "Der Code hat drei Zahlen …", size: 0.022 }], { w: 0.21, h: 0.15, bg: "#fef9c3", fg: "#1f2937", px: 1024 });
     a.note.rotation.x = -Math.PI / 2; a.note.rotation.z = 0.25; a.note.position.set(1.35, tb.max.y + 0.004, 0.6); G.add(a.note);
     addI(a, "note", 1.2, 1.0, 1.1, 1.3);
+    // chapter 2 props: passport on the coffee table, Wohnungsgeberbestätigung on the dining table (hidden until chapter 2)
+    a.pass = new THREE.Group(); a.pass.position.set(-1.6, ctb.max.y, 0.45); a.pass.rotation.y = 0.4; G.add(a.pass);
+    a.pass.add(box(0.1, 0.014, 0.14, mat("#7f1d1d", { roughness: 0.55 }), 0, 0.007, 0));
+    const pe = textPlane([{ t: "REISEPASS", size: 0.012, color: "#fcd34d" }], { w: 0.09, h: 0.03, bg: "#7f1d1d", px: 2048 }); pe.rotation.x = -Math.PI / 2; pe.position.set(0, 0.0145, -0.02); a.pass.add(pe);
+    a.pass.visible = false;
+    addI(a, "pass", -1.6, 0.8, 0.45, 1.5);
+    a.wgb = textPlane([{ t: "Wohnungsgeber-", size: 0.022, weight: 700 }, { t: "bestätigung", size: 0.022, weight: 700 }, { t: "Adalbertstraße 12", size: 0.014 }, { t: "H. Schulz", size: 0.014 }], { w: 0.21, h: 0.297, bg: "#ffffff", fg: "#111827", px: 1024 });
+    a.wgb.rotation.x = -Math.PI / 2; a.wgb.rotation.z = -0.2; a.wgb.position.set(1.45, tb.max.y + 0.004, 0.1); a.wgb.visible = false; G.add(a.wgb);
+    addI(a, "wgb", 1.1, 1.0, 0.15, 1.3);
     await put(a, "vintage_day_bed", { x: 2.4, z: -2.2, ry: 0 }).then((o) => { const b = bbox(o); collider(a, 2.4, -2.2, b.max.x - b.min.x, b.max.z - b.min.z); });
     await put(a, "potted_plant_04", { x: 3.0, z: 2.5, s: 3 }); collider(a, 3.0, 2.5, 0.6, 0.6);
     const rug = plane(2.2, 1.6, mat("#9a3412", { roughness: 1 })); rug.rotation.x = -Math.PI / 2; rug.position.set(-1.9, 0.005, 0.6); G.add(rug);
@@ -781,15 +792,222 @@ area("flat", {
     addI(a, "keybox", 2.8, 1.3, 1.3, 1.4);
     a.schulz = person({ char: "W_Formal", h: 1.64, tag: "Frau Schulz", tint: SCHULZ });
     a.schulz.position.set(-0.9, 0, 2.2); G.add(a.schulz);
-    collider(a, -0.9, 2.2, 0.5, 0.5);
+    collider(a, -0.9, 2.2, 0.5, 0.5); a.schulzCol = a.colliders[a.colliders.length - 1];
     addI(a, "schulz_flat", -0.9, 1.2, 2.2, 1.6);
     addI(a, "flat_door", 0, 1.2, 2.9, 0.9);
   },
 });
+// ---------- chapter 2 + 3 helpers ----------
+function skyline(w, h) {
+  const c = document.createElement("canvas"); c.width = 2048; c.height = Math.round(2048 * h / w);
+  const g = c.getContext("2d");
+  const grd = g.createLinearGradient(0, 0, 0, c.height); grd.addColorStop(0, "#8ec1ea"); grd.addColorStop(1, "#e3f1fb");
+  g.fillStyle = grd; g.fillRect(0, 0, c.width, c.height);
+  let seed = 3; const r = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  for (let x = 0; x < c.width;) { const bw = 40 + r() * 90, bh = c.height * (0.15 + r() * 0.3); g.fillStyle = ["#94a3b8", "#a3b1c2", "#8b9bb0", "#b4c0cf"][Math.floor(r() * 4)]; g.fillRect(x, c.height - bh, bw, bh); x += bw + 3; }
+  const tx = c.width * 0.62; g.fillStyle = "#64748b"; // Fernsehturm
+  g.fillRect(tx - 7, c.height * 0.3, 14, c.height * 0.7); g.beginPath(); g.arc(tx, c.height * 0.3, 30, 0, Math.PI * 2); g.fill(); g.fillRect(tx - 2, c.height * 0.04, 4, c.height * 0.24);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return plane(w, h, new THREE.MeshBasicMaterial({ map: t }));
+}
+function officeChair(G, x, z, ry, col = "#334155") {
+  const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = ry; G.add(c);
+  const m = mat(col, { roughness: 0.8 }), metal = mat("#9ca3af", { metalness: 0.7, roughness: 0.3 });
+  c.add(box(0.46, 0.08, 0.46, m, 0, 0.48, 0), box(0.44, 0.52, 0.06, m, 0, 0.8, 0.22), box(0.05, 0.4, 0.05, metal, 0, 0.26, 0), box(0.5, 0.04, 0.08, metal, 0, 0.04, 0), box(0.08, 0.04, 0.5, metal, 0, 0.04, 0));
+  return c;
+}
+// Desk: the person sits on local +z, the monitor stands on local -z facing them.
+function officeDesk(G, x, z, ry, { monitor = true } = {}) {
+  const d = new THREE.Group(); d.position.set(x, 0, z); d.rotation.y = ry; G.add(d);
+  const top = mat("#f5f5f4", { roughness: 0.5 }), leg = mat("#6b7280", { metalness: 0.6, roughness: 0.35 });
+  d.add(box(1.4, 0.04, 0.75, top, 0, 0.74, 0));
+  for (const sx of [-0.66, 0.66]) d.add(box(0.05, 0.72, 0.65, leg, sx, 0.36, 0));
+  if (monitor) {
+    d.add(box(0.06, 0.22, 0.06, leg, 0, 0.87, -0.25), box(0.6, 0.36, 0.03, mat("#111827", { roughness: 0.4 }), 0, 1.13, -0.26));
+    const sc = plane(0.56, 0.32, new THREE.MeshStandardMaterial({ color: "#1e3a5f", emissive: "#3b82f6", emissiveIntensity: 0.35 })); sc.position.set(0, 1.13, -0.243); d.add(sc);
+  }
+  officeChair(d, 0, 0.62, Math.PI);
+  return d;
+}
+
+// ----- Bürgeramt Friedrichshain-Kreuzberg (chapter 2) -----
+area("amt", {
+  hdri: "studio_small_03", exposure: 0.9, bgColor: "#e5e7eb", envIntensity: 0.6,
+  spawn: { x: 0, z: 3.3, yaw: 0 },
+  bounds: { minX: -5.7, maxX: 5.7, minZ: -2.6, maxZ: 4.6 },
+  async build(a) {
+    const G = a.group, H = 3.2;
+    const fl = plane(12, 10, surface("checkered_pavement_tiles", 4, 3.3, "#d9d4cc")); fl.rotation.x = -Math.PI / 2; G.add(fl);
+    const wallM = mat("#ebe6da", { roughness: 0.92 }), low = mat("#b8c4d2", { roughness: 0.8 });
+    const wall = (w, x, z, ry) => { const p = plane(w, H, wallM); p.position.set(x, H / 2, z); p.rotation.y = ry; G.add(p); const s = plane(w, 0.9, low); s.position.set(x, 0.45, z); s.rotation.y = ry; s.translateZ(0.01); G.add(s); };
+    wall(12, 0, -5, 0); wall(12, 0, 5, Math.PI); wall(10, -6, 0, Math.PI / 2); wall(10, 6, 0, -Math.PI / 2);
+    const ceil = plane(12, 10, mat("#f4f4f5")); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; G.add(ceil);
+    const panelM = new THREE.MeshStandardMaterial({ color: "#fff", emissive: "#f8fafc", emissiveIntensity: 1.4 });
+    for (const x of [-3.5, 0, 3.5]) for (const z of [-2.5, 1.5]) G.add(box(1.2, 0.03, 0.6, panelM, x, H - 0.02, z));
+    G.add(new THREE.HemisphereLight(0xffffff, 0x94a3b8, 0.9));
+    [[-3, -1.5], [3, -1.5], [0, 2.5]].forEach(([x, z], i) => { const l = new THREE.PointLight(0xfff7ed, 6, 10); l.position.set(x, 2.8, z); l.castShadow = !lowGfx() && i === 2; G.add(l); });
+    // five counters (Platz 1-5) along the back wall
+    const deskM = mat("#d6d3d1", { roughness: 0.6 }), topM = mat("#f5f5f4", { roughness: 0.4 }), partM = mat("#94a3b8", { roughness: 0.7 });
+    const glassM = new THREE.MeshPhysicalMaterial({ color: "#e0f2fe", transparent: true, opacity: 0.22, roughness: 0.05 });
+    a.platzX = [];
+    for (let i = 0; i < 5; i++) {
+      const x = -4.8 + i * 2.4; a.platzX.push(x);
+      G.add(box(1.9, 0.78, 0.7, deskM, x, 0.39, -3.3), box(2.0, 0.04, 0.8, topM, x, 0.8, -3.3), box(1.8, 0.45, 0.02, glassM, x, 1.05, -2.96));
+      G.add(box(0.5, 0.32, 0.03, mat("#111827"), x + 0.45, 1.02, -3.5));
+      if (i < 4) G.add(box(0.05, 1.7, 1.6, partM, x + 1.2, 0.85, -3.7));
+      const sg = textPlane([{ t: `Platz ${i + 1}`, size: 0.15, weight: 800 }], { w: 0.9, h: 0.28, bg: "#1e3a8a" }); sg.position.set(x, 2.35, -4.97); G.add(sg);
+    }
+    collider(a, 0, -3.7, 12, 1.7);
+    a.clerk = person({ char: "M_Suit", h: 1.78, tag: "Herr Becker", tagColor: "#1e3a8a", tint: { Skin: "#e0b89b" } });
+    a.clerk.position.set(a.platzX[3], 0, -4.15); G.add(a.clerk);
+    const extra = (char, x, z, ry, tint) => { const p = person({ char, h: 1.7, tint }); p.position.set(x, 0, z); p.rotation.y = ry; p.userData.face = false; G.add(p); return p; };
+    extra("W_Suit", a.platzX[1], -4.15, 0, { Skin: "#c99272" });
+    extra("M_Casual_2", a.platzX[4], -4.15, 0, { Skin: "#8d5a3b" });
+    extra("W_Worker", a.platzX[1], -2.35, Math.PI, { Skin: "#f1c9a9" });
+    addI(a, "clerk", a.platzX[3], 1.2, -2.6, 1.5);
+    // call display hanging from the ceiling
+    a.dispOpts = { w: 2.0, h: 0.75, bg: "#0b1220", fg: "#fbbf24", px: 512 };
+    a.display = textPlane([{ t: "Aufruf", size: 0.09, color: "#93c5fd" }, { t: "A 38  →  Platz 1", size: 0.2, weight: 700 }], a.dispOpts);
+    a.display.position.set(0, 2.55, 0.2); G.add(a.display);
+    for (const x of [-0.8, 0.8]) G.add(box(0.03, 0.28, 0.03, mat("#6b7280"), x, 3.06, 0.2));
+    // waiting chairs: two blocks, centre aisle free
+    const cx = [-4.0, -3.3, -2.6, -1.9];
+    for (const z of [1.4, 2.4]) for (const x of cx) { await put(a, "painted_wooden_chair_01", { x, z, ry: Math.PI }); await put(a, "painted_wooden_chair_01", { x: -x, z, ry: Math.PI }); }
+    collider(a, -2.95, 1.9, 2.9, 1.7); collider(a, 2.95, 1.9, 2.9, 1.7);
+    addI(a, "waitSeat", -1.6, 1.0, 1.0, 1.5);
+    extra("M_Worker", -4.6, 0.5, 0.4, { Skin: "#c99272" });
+    extra("W_Casual", 4.5, 0.4, -0.5, { Skin: "#e0b89b" });
+    extra("M_Punk", -5.3, 3.0, 1.2, { Skin: "#f1c9a9", Red: "#2b1d14" });
+    // number machine near the entrance (right)
+    G.add(box(0.5, 1.3, 0.42, mat("#1f2937", { roughness: 0.4 }), 4.8, 0.65, 3.8));
+    const nm = textPlane([{ t: "Wartenummer", size: 0.06, weight: 700 }, { t: "hier ziehen", size: 0.05 }], { w: 0.4, h: 0.24, bg: "#0284c7" }); nm.position.set(4.54, 1.12, 3.8); nm.rotation.y = -Math.PI / 2; G.add(nm);
+    G.add(box(0.02, 0.04, 0.16, mat("#f8fafc"), 4.54, 0.86, 3.8));
+    collider(a, 4.8, 3.8, 0.5, 0.42);
+    addI(a, "numberMachine", 4.2, 1.1, 3.8, 1.6);
+    const ns = textPlane([{ t: "Bitte zuerst eine Wartenummer ziehen", size: 0.07 }], { w: 1.9, h: 0.2, bg: "#f8fafc", fg: "#0f172a", border: "#0284c7" }); ns.position.set(5.97, 2.0, 3.6); ns.rotation.y = -Math.PI / 2; G.add(ns);
+    // form desk (left)
+    G.add(box(1.4, 1.05, 0.6, mat("#a8a29e", { roughness: 0.6 }), -4.9, 0.525, 3.4));
+    for (let i = 0; i < 3; i++) G.add(box(0.21, 0.02 + i * 0.01, 0.3, mat("#ffffff"), -5.3 + i * 0.35, 1.06 + i * 0.005, 3.4));
+    collider(a, -4.9, 3.4, 1.4, 0.6);
+    addI(a, "formTable", -4.3, 1.1, 3.4, 1.6);
+    const fs = textPlane([{ t: "Formulare", size: 0.1, weight: 700 }, { t: "Anmeldung · Abmeldung", size: 0.06 }], { w: 1.2, h: 0.36, bg: "#f8fafc", fg: "#0f172a", border: "#1e3a8a" }); fs.position.set(-5.97, 1.75, 3.4); fs.rotation.y = Math.PI / 2; G.add(fs);
+    // signs, windows, clock, plants, exit
+    const ts = textPlane([{ t: "Bürgeramt Friedrichshain-Kreuzberg", size: 0.1, weight: 700 }], { w: 3.4, h: 0.32, bg: "#1e3a8a" }); ts.position.set(-5.97, 2.55, -0.5); ts.rotation.y = Math.PI / 2; G.add(ts);
+    const info = textPlane([{ t: "Bitte warten Sie, bis Ihre", size: 0.07 }, { t: "Nummer aufgerufen wird.", size: 0.07 }], { w: 1.5, h: 0.34, bg: "#fef9c3", fg: "#1f2937" }); info.position.set(5.97, 1.7, 1.2); info.rotation.y = -Math.PI / 2; G.add(info);
+    for (const z of [-2.2, 0.0]) { const w = skyline(1.5, 1.3); w.position.set(-5.98, 1.55, z + 2.0); w.rotation.y = Math.PI / 2; if (z === 0) w.position.z = 1.6; G.add(w); }
+    const win2 = skyline(1.8, 1.3); win2.position.set(5.98, 1.55, -1.6); win2.rotation.y = -Math.PI / 2; G.add(win2);
+    a.clock = await put(a, "wall_clock", { x: 5.96, y: 2.45, z: 1.2, ry: -Math.PI / 2 }); setClock(a.clock, 10, 25);
+    for (const [x, z] of [[-5.5, -2.4], [5.5, 4.5]]) { await put(a, "potted_plant_04", { x, z, s: 2.4 }); collider(a, x, z, 0.6, 0.6); }
+    G.add(box(1.4, 2.3, 0.05, mat("#475569", { roughness: 0.5 }), 0, 1.15, 4.98));
+    const ex = textPlane([{ t: "Ausgang", size: 0.1, weight: 700 }], { w: 0.7, h: 0.2, bg: "#15803d" }); ex.position.set(0, 2.5, 4.96); ex.rotation.y = Math.PI; G.add(ex);
+    addI(a, "amt_exit", 0, 1.2, 4.6, 0.7);
+  },
+});
+export function amtDisplay(lines) {
+  const a = areas.amt; if (!a?.built) return;
+  const np = textPlane(lines, a.dispOpts);
+  a.display.material.map?.dispose(); a.display.material.dispose();
+  a.display.material = np.material; np.geometry.dispose();
+}
+
+// ----- TechCycle office (chapter 3) -----
+area("office", {
+  hdri: "potsdamer_platz", exposure: 0.85, bgColor: "#dbe4ee", envIntensity: 0.5,
+  spawn: { x: 0, z: 5.2, yaw: 0 },
+  bounds: { minX: -7.6, maxX: 7.6, minZ: -5.5, maxZ: 5.6 },
+  async build(a) {
+    const G = a.group, H = 3.2;
+    const fl = plane(16, 12, surface("wood_floor", 6, 4.5, "#d9d2c7")); fl.rotation.x = -Math.PI / 2; G.add(fl);
+    const wallM = mat("#f3f4f6", { roughness: 0.9 });
+    const wall = (w, x, z, ry) => { const p = plane(w, H, wallM); p.position.set(x, H / 2, z); p.rotation.y = ry; G.add(p); };
+    wall(16, 0, -6, 0); wall(16, 0, 6, Math.PI); wall(12, -8, 0, Math.PI / 2); wall(12, 8, 0, -Math.PI / 2);
+    const ceil = plane(16, 12, mat("#fafafa")); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; G.add(ceil);
+    const panelM = new THREE.MeshStandardMaterial({ color: "#fff", emissive: "#ffffff", emissiveIntensity: 1.3 });
+    for (const x of [-5, -1.5, 2, 5.5]) for (const z of [-3.5, 0, 3.5]) G.add(box(1.2, 0.03, 0.6, panelM, x, H - 0.02, z));
+    G.add(new THREE.HemisphereLight(0xffffff, 0xa8a29e, 1.0));
+    [[-4, -2.5], [3, -2.5], [-3, 3], [3, 3]].forEach(([x, z], i) => { const l = new THREE.PointLight(0xfffbeb, 6, 11); l.position.set(x, 2.9, z); l.castShadow = !lowGfx() && i === 0; G.add(l); });
+    // window band on the back wall: Berlin skyline with the Fernsehturm
+    const sky = skyline(15, 1.9); sky.position.set(0, 1.65, -5.98); G.add(sky);
+    for (let x = -7.5; x <= 7.5; x += 2.5) G.add(box(0.08, 1.95, 0.06, mat("#e5e7eb"), x, 1.65, -5.95));
+    // reception
+    G.add(box(2.4, 1.05, 0.7, mat("#1f2937", { roughness: 0.5 }), 3.2, 0.525, 3.4), box(2.5, 0.04, 0.82, mat("#e5e7eb", { roughness: 0.3 }), 3.2, 1.07, 3.4));
+    const logo = textPlane([{ t: "TechCycle", size: 0.15, weight: 800, color: "#34d399" }], { w: 1.3, h: 0.3, bg: "#1f2937" }); logo.position.set(3.2, 0.62, 3.76); G.add(logo);
+    collider(a, 3.2, 3.4, 2.4, 0.7);
+    a.brandt = person({ char: "W_Suit", h: 1.68, tag: "Frau Brandt", tagColor: "#0f766e", tint: { Skin: "#c99272" } });
+    a.brandt.position.set(3.2, 0, 2.7); G.add(a.brandt);
+    addI(a, "reception", 3.2, 1.2, 4.2, 1.6);
+    const big = textPlane([{ t: "TechCycle", size: 0.34, weight: 800, color: "#34d399" }, { t: "Berlin · Team Daten · Team Produkt", size: 0.1, color: "#e5e7eb" }], { w: 3.2, h: 0.85, bg: "#111827" }); big.position.set(7.97, 2.0, 3.0); big.rotation.y = -Math.PI / 2; G.add(big);
+    // team Daten: desk cluster A (your desk is the front right one)
+    for (const x of [-2.55, -1.05]) { officeDesk(G, x, -1.2, Math.PI); officeDesk(G, x, -0.4, 0, { monitor: x !== -1.05 }); }
+    collider(a, -1.8, -0.8, 3.0, 2.1);
+    await put(a, "classic_laptop", { x: -1.05, y: 0.76, z: -0.5, ry: Math.PI });
+    const card = textPlane([{ t: "Herzlich willkommen!", size: 0.03, weight: 700 }], { w: 0.26, h: 0.08, bg: "#fde68a", fg: "#1f2937", px: 1024 }); card.position.set(-0.6, 0.8, -0.25); card.rotation.y = -0.3; G.add(card);
+    addI(a, "desk", -1.05, 1.0, 0.35, 1.4);
+    // cluster B (team Produkt)
+    for (const x of [-5.55, -4.05]) { officeDesk(G, x, 0.9, Math.PI); officeDesk(G, x, 1.7, 0); }
+    collider(a, -4.8, 1.3, 3.0, 2.1);
+    const p1 = person({ char: "M_Punk", h: 1.78, tint: { Skin: "#e0b89b", Red: "#2b1d14" } }); p1.position.set(-6.4, 0, 2.9); p1.rotation.y = 2.4; p1.userData.face = false; G.add(p1);
+    const p2 = person({ char: "W_Punk", h: 1.66, tint: { Skin: "#8d5a3b", Pink: "#3b3f58" } }); p2.position.set(-3.3, 0, 2.9); p2.rotation.y = -2.6; p2.userData.face = false; G.add(p2);
+    const wb = textPlane([{ t: "Ziele Q1", size: 0.12, weight: 700, color: "#1d4ed8" }, { t: "Dashboard 2.0", size: 0.08 }, { t: "Datenqualität", size: 0.08 }, { t: "Willkommen im Team!", size: 0.08, color: "#15803d" }], { w: 1.6, h: 1.0, bg: "#ffffff", fg: "#1f2937", border: "#9ca3af", align: "left", pad: 0.12 });
+    wb.position.set(-7.97, 1.5, 1.3); wb.rotation.y = Math.PI / 2; G.add(wb);
+    // kitchen (back right)
+    G.add(box(2.9, 0.9, 0.65, mat("#e5e7eb", { roughness: 0.5 }), 5.55, 0.45, -5.6), box(3.0, 0.04, 0.7, mat("#374151", { roughness: 0.3 }), 5.55, 0.92, -5.6), box(2.9, 0.7, 0.35, mat("#f9fafb"), 5.55, 2.25, -5.78));
+    collider(a, 5.55, -5.6, 2.9, 0.7);
+    const cm = new THREE.Group(); cm.position.set(5.0, 0.94, -5.6); G.add(cm);
+    cm.add(box(0.38, 0.5, 0.4, mat("#111827", { roughness: 0.35, metalness: 0.3 }), 0, 0.25, 0), box(0.1, 0.03, 0.12, mat("#9ca3af", { metalness: 0.8 }), 0, 0.2, 0.18));
+    const cmd = textPlane([{ t: "Kaffee", size: 0.05, color: "#fbbf24" }], { w: 0.22, h: 0.08, bg: "#0b1220", px: 1024 }); cmd.position.set(0, 0.4, 0.201); cm.add(cmd);
+    for (let i = 0; i < 3; i++) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.09, 14), mat("#fafafa", { roughness: 0.3 })); cup.position.set(5.5 + i * 0.12, 0.985, -5.5); G.add(cup); }
+    addI(a, "coffee", 5.0, 1.1, -4.9, 1.3);
+    G.add(box(0.7, 1.9, 0.65, mat("#d1d5db", { metalness: 0.4, roughness: 0.35 }), 7.45, 0.95, -5.55)); collider(a, 7.45, -5.55, 0.7, 0.7);
+    const tbl = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.04, 28), mat("#f5f5f4", { roughness: 0.4 })); tbl.position.set(6.0, 1.05, -3.4); G.add(tbl);
+    G.add(box(0.06, 1.03, 0.06, mat("#6b7280", { metalness: 0.6 }), 6.0, 0.52, -3.4)); collider(a, 6.0, -3.4, 0.9, 0.9);
+    const ks = textPlane([{ t: "Küche", size: 0.12, weight: 700 }], { w: 0.8, h: 0.26, bg: "#0f766e" }); ks.position.set(7.97, 2.3, -3.6); ks.rotation.y = -Math.PI / 2; G.add(ks);
+    a.murat = person({ char: "M_Casual_2", h: 1.8, tag: "Murat", tagColor: "#b45309", tint: { Skin: "#b07a55" } });
+    G.add(a.murat);
+    addI(a, "murat", 4.3, 1.2, -3.0, 1.6);
+    // meeting room "Spree" (back left), glass walls
+    const glass = new THREE.MeshPhysicalMaterial({ color: "#dbeafe", transparent: true, opacity: 0.2, roughness: 0.05 }), frameM = mat("#4b5563", { metalness: 0.6, roughness: 0.4 });
+    G.add(box(3.4, 2.6, 0.03, glass, -6.3, 1.3, -2.6), box(0.03, 2.6, 3.4, glass, -3.6, 1.3, -4.3));
+    G.add(box(3.4, 0.06, 0.06, frameM, -6.3, 2.6, -2.6), box(0.06, 0.06, 3.4, frameM, -3.6, 2.6, -4.3), box(0.06, 2.6, 0.06, frameM, -4.6, 1.3, -2.6), box(0.06, 2.6, 0.06, frameM, -3.6, 1.3, -2.6));
+    collider(a, -6.3, -2.6, 3.4, 0.12); collider(a, -3.6, -4.3, 0.12, 3.4);
+    for (const s of [1, -1]) { const sp = textPlane([{ t: "Spree", size: 0.12, weight: 700 }, { t: "Besprechungsraum", size: 0.05 }], { w: 0.8, h: 0.3, bg: "#1d4ed8" }); sp.position.set(-6.3, 2.15, -2.6 + s * 0.03); if (s < 0) sp.rotation.y = Math.PI; G.add(sp); }
+    G.add(box(2.2, 0.05, 1.0, mat("#e7e5e4", { roughness: 0.4 }), -6.0, 0.74, -4.4));
+    for (const sx of [-0.95, 0.95]) G.add(box(0.06, 0.72, 0.8, mat("#6b7280", { metalness: 0.6 }), -6.0 + sx, 0.36, -4.4));
+    collider(a, -6.0, -4.4, 2.2, 1.0);
+    for (const x of [-6.6, -5.4]) { officeChair(G, x, -3.65, Math.PI); officeChair(G, x, -5.15, 0); }
+    const scr = textPlane([{ t: "Daily Stand-up", size: 0.14, weight: 700 }, { t: "10:00 · Team Daten", size: 0.08, color: "#93c5fd" }], { w: 1.6, h: 0.9, bg: "#0b1220" }); scr.position.set(-6.0, 1.6, -5.96); G.add(scr);
+    addI(a, "meeting", -4.6, 1.2, -3.3, 1.5);
+    a.lena = person({ char: "W_Casual", h: 1.72, tag: "Lena", tagColor: "#1d4ed8", tint: { Skin: "#f1c9a9" } });
+    G.add(a.lena);
+    for (const [x, z] of [[-7.4, 5.4], [7.4, 5.4], [-0.4, -5.4]]) { await put(a, "potted_plant_04", { x, z, s: 2.6 }); collider(a, x, z, 0.6, 0.6); }
+    officeStage("start");
+  },
+});
+// Where Lena and Murat stand: "start" (desk + kitchen) or "meeting" (room Spree).
+export function officeStage(stage) {
+  const a = areas.office; if (!a?.lena) return;
+  if (stage === "meeting") { a.lena.position.set(-6.9, 0, -4.4); a.lena.rotation.y = Math.PI / 2; a.murat.position.set(-5.2, 0, -5.0); }
+  else { a.lena.position.set(0.0, 0, 0.75); a.lena.rotation.y = 0; a.murat.position.set(4.3, 0, -3.4); }
+  a.lenaI ||= a.interact.find((i) => i.id === "lena");
+  if (!a.lenaI) { addI(a, "lena", 0, 1.2, 0.75, 1.6); a.lenaI = a.interact.find((i) => i.id === "lena"); }
+  a.lenaI.pos.set(a.lena.position.x, 1.2, a.lena.position.z);
+  const mi = a.interact.find((i) => i.id === "murat"); if (mi) mi.pos.set(a.murat.position.x, 1.2, a.murat.position.z);
+}
+
 function setClock(clockObj, h, m) {
   const hr = clockObj.getObjectByName("wall_clock_hours_hand"), mn = clockObj.getObjectByName("wall_clock_minute_hand");
   if (hr) hr.rotation.z = -((h % 12) + m / 60) / 12 * Math.PI * 2;
   if (mn) mn.rotation.z = -(m / 60) * Math.PI * 2;
+}
+
+// Chapter 2+: morning in the flat. Day window, Frau Schulz gone.
+export function flatMode(day) {
+  const a = areas.flat; if (!a.built) return;
+  a.dayWin.visible = day; a.nightWin.visible = !day;
+  a.lamp.intensity = day ? 4 : 9; a.amb.intensity = day ? 0.9 : 0.35;
+  a.schulz.visible = !day;
+  const i = a.colliders.indexOf(a.schulzCol);
+  if (day && i >= 0) a.colliders.splice(i, 1); else if (!day && i < 0) a.colliders.push(a.schulzCol);
 }
 
 // ---------- switching areas ----------
@@ -839,6 +1057,14 @@ export function markerAt(areaName, id) {
 
 // ---------- input ----------
 export function setJoystick(x, y) { joy.x = x; joy.y = y; }
+export const look = { locked: false, sens: +(localStorage.getItem("berlin:sens") || 1) };
+let canvasEl = null;
+export function lockMouse() {
+  if (isTouch || !canvasEl || player.frozen || player.seated || document.pointerLockElement === canvasEl) return;
+  const plain = () => { try { canvasEl.requestPointerLock()?.catch?.(() => {}); } catch {} };
+  try { const p = canvasEl.requestPointerLock({ unadjustedMovement: true }); if (p?.catch) p.catch(plain); } catch { plain(); }
+}
+export function releaseMouse() { if (document.pointerLockElement) document.exitPointerLock(); }
 function bindInput(canvas) {
   addEventListener("keydown", (e) => {
     if (e.target.closest?.("input, textarea, select")) return;
@@ -847,8 +1073,21 @@ function bindInput(canvas) {
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
   addEventListener("blur", () => keys.clear());
+  // PC: click into the world once, then the mouse steers the camera (pointer lock). Esc frees the mouse.
+  canvasEl = canvas;
+  document.addEventListener("pointerlockchange", () => { look.locked = document.pointerLockElement === canvas; if (!look.locked) keys.clear(); hooks.onLock?.(look.locked); });
+  document.addEventListener("mousemove", (e) => {
+    if (!look.locked || player.frozen) return;
+    const k = 0.0022 * look.sens, mx = Math.max(-200, Math.min(200, e.movementX)), my = Math.max(-200, Math.min(200, e.movementY));
+    player.yaw -= mx * k;
+    player.pitch = Math.max(-1.1, Math.min(1.0, player.pitch - my * k));
+  });
   let drag = null;
-  canvas.addEventListener("pointerdown", (e) => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointerdown", (e) => {
+    if (look.locked) { if (e.button === 0 && focus && !player.frozen) hooks.onUse?.(focus.id); return; }
+    if (e.pointerType === "mouse") lockMouse();
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch {}
+  });
   canvas.addEventListener("pointermove", (e) => {
     if (!drag || drag.id !== e.pointerId || player.frozen) return;
     const k = e.pointerType === "touch" ? 0.006 : 0.004;

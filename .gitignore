@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Gemini key for local play only (never committed, never deployed)
+public/berlin/.env

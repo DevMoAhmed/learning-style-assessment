@@ -1,6 +1,10 @@
 // Berlin game: story flow, panels, dialogs (scripted + Gemini), puzzles, phone, settings.
 import * as W from "./world.js";
 import * as S from "./story.js";
+import * as S2 from "./story2.js";
+import * as S3 from "./story3.js";
+import * as C2 from "./ch2.js";
+import * as C3 from "./ch3.js";
 import { $, esc, shuffle, dayKey } from "../engine/util.js";
 import { gradeText, keywordHits } from "../engine/grade.js";
 import { review, isDue } from "../engine/srs.js";
@@ -8,17 +12,35 @@ import { speak, canListen, listen, listenError } from "../engine/speech.js";
 
 // ---------- save ----------
 const KEY = "berlin:save";
-const fresh = () => ({ v: 1, step: "start", name: "", xp: 0, stars: {}, f: {}, items: { water: 0, croissant: 0 }, clues: {}, words: {}, cards: {}, msgs: [], unread: 0, missions: {}, started: Date.now() });
+const fresh = () => ({ v: 1, step: "start", name: "", xp: 0, stars: {}, f: {}, items: { water: 0, croissant: 0 }, clues: {}, words: {}, cards: {}, msgs: [], unread: 0, missions: {}, started: Date.now(), done: {}, chStart: {}, c2: {}, c3: {} });
 let P = load();
-function load() { try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return fresh(); } }
+function load() {
+  let p; try { p = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { p = fresh(); }
+  if (p.f.done) p.done = { ...p.done, 1: true }; // saves from before chapter 2 existed
+  return p;
+}
 function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch {} }
 const pref = {
   get en() { return localStorage.getItem("berlin:en") !== "0"; },
   get rate() { return +(localStorage.getItem("berlin:rate") || 0.9); },
 };
-const STEPS = ["start", "msg", "ticket", "validate", "ubahn", "ride", "shop", "schulz", "escape", "done"];
+// ---------- chapters ----------
+const CH1_STEPS = ["start", "msg", "ticket", "validate", "ubahn", "ride", "shop", "schulz", "escape", "done"];
+const CH = [
+  { n: 1, title: "Ankunft", level: "A1", sub: "Du ziehst nach Berlin. Alles ist auf Deutsch.", steps: CH1_STEPS, missions: S.MISSIONS, doneSub: "Du hast den Schlüssel. Willkommen zu Hause.", icon: "ti-key" },
+  { ...S2.CHAPTER, steps: C2.STEPS, missions: S2.MISSIONS, doneSub: "Du wohnst jetzt offiziell in Berlin.", icon: "ti-file-certificate" },
+  { ...S3.CHAPTER, steps: C3.STEPS, missions: S3.MISSIONS, doneSub: "Dein erster Arbeitstag: geschafft!", icon: "ti-briefcase" },
+];
+const STEPS = CH.flatMap((c) => c.steps);
+const chapterOf = (step) => (CH.find((c) => c.steps.includes(step)) || CH[0]).n;
+const isEnd = (step) => CH.some((c) => c.steps[c.steps.length - 1] === step);
+const chOfKey = (k) => (/^c2_/.test(k) ? 2 : /^c3_/.test(k) ? 3 : 1);
 const before = (s) => STEPS.indexOf(P.step) < STEPS.indexOf(s);
-const nm = (s) => String(s).replaceAll("{name}", P.name || "Alex");
+const userName = () => (P.name || "Alex").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "") + ".mansour";
+const nm = (s) => String(s).replaceAll("{name}", P.name || "Alex").replaceAll("{NAME}", (P.name || "Alex").toUpperCase()).replaceAll("{user}", userName());
+Object.assign(S.MESSAGES.welcome, { step: "msg", next: "ticket", star: "msg", words: "message", go: "Los geht's: zum Fahrkartenautomaten" });
+const MSG = { ...S.MESSAGES, ...S2.MESSAGES, ...S3.MESSAGES };
+const WORDS = { ...S.WORDS, ...S2.WORDS, ...S3.WORDS };
 
 // ---------- small helpers ----------
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -56,7 +78,7 @@ const sfx = {
 function gain(n) { P.xp += n; save(); $("#xpN").textContent = P.xp; }
 function addWords(key) {
   let n = 0;
-  for (const w of S.WORDS[key] || []) {
+  for (const w of WORDS[key] || []) {
     if (P.words[w.id]) continue;
     P.words[w.id] = { de: w.de, en: w.en };
     P.cards[w.id] = { box: 1, due: dayKey(), last: "", seen: 0, lapses: 0 };
@@ -69,7 +91,7 @@ function starHtml(n) { return `<div class="stars">${[1, 2, 3].map((i) => `<i cla
 
 // ---------- panels ----------
 const COLORS = { i: "i", w: "w", g: "g", s: "s", l: "l", m: "m", ok: "ok" };
-let onPanelClose = null, panelOpen = false;
+let onPanelClose = null, panelOpen = false, relock = 0;
 function openPanel({ icon = "ti-info-circle", title, sub = "", color = "i", wide = false, body = "", closable = true, onClose = null, extraHead = "" }) {
   const c = COLORS[color] || "i";
   const card = $("#card");
@@ -78,6 +100,7 @@ function openPanel({ icon = "ti-info-circle", title, sub = "", color = "i", wide
   card.innerHTML = `<div class="ch"><div class="ci"><i class="ti ${icon}"></i></div><div><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ""}</div>${extraHead}${closable ? `<button class="x" id="px" aria-label="Schließen"><i class="ti ti-x"></i></button>` : ""}</div><div class="cb" id="pb">${body}</div>`;
   $("#sheet").classList.remove("hidden");
   W.player.frozen = true; panelOpen = true;
+  clearTimeout(relock); W.releaseMouse();
   onPanelClose = onClose;
   if (closable) $("#px").onclick = () => closePanel();
   return $("#pb");
@@ -88,6 +111,7 @@ function closePanel() {
   panelOpen = false;
   if (!rideMode) W.player.frozen = false;
   speechSynthesis?.cancel();
+  if (!W.isTouch && !rideMode) relock = setTimeout(() => W.lockMouse(), 120);
   const f = onPanelClose; onPanelClose = null; f?.();
   renderGoal();
   $("#c").focus();
@@ -128,6 +152,7 @@ const LABEL = {
   schulz: ["Mit Frau Schulz sprechen", "Talk to Frau Schulz"], note: ["Zettel lesen", "Read the note"], book: ["Buch lesen", "Read the book"],
   clock: ["Uhr ansehen", "Look at the clock"], laptop: ["Laptop öffnen", "Open the laptop"], keybox: ["Schlüsselkasten", "Key box"],
   schulz_flat: ["Frau Schulz fragen", "Ask Frau Schulz"], flat_door: ["Tür", "Door"],
+  ...C2.LABEL, ...C3.LABEL,
 };
 function showPrompt(id) {
   const p = $("#prompt"), u = $("#useBtn");
@@ -139,6 +164,9 @@ function showPrompt(id) {
 }
 function objective() {
   const a = W.currentArea();
+  const ch = chapterOf(P.step);
+  if (ch === 2) return C2.objective(a);
+  if (ch === 3) return C3.objective(a);
   switch (P.step) {
     case "msg": return { de: "Lies die Nachricht auf deinem Handy.", en: "Read the message on your phone (top right)." };
     case "ticket": return { de: "Kauf eine Fahrkarte am Automaten.", en: "Buy a ticket at the machine. Follow the sign „Fahrkarten“.", area: "station", target: "machine" };
@@ -164,12 +192,19 @@ function objective() {
     default: return { de: "", en: "" };
   }
 }
+function syncWorld() {
+  document.title = `Berlin · Kapitel ${chapterOf(P.step)}`;
+  W.flatMode(chapterOf(P.step) >= 2);
+  C2.sync(); C3.sync();
+}
 function renderGoal() {
+  syncWorld();
   const o = objective();
   $("#goalDe").textContent = o.de;
   $("#goalEn").textContent = pref.en ? o.en : "";
   let list = "";
   if (o.list) list = S.SHOP.list.map((i) => { const got = i.atCounter ? P.f.paid : (P.items[i.id] || 0) >= i.need; return `<li class="${got ? "got" : ""}"><i class="ti ${got ? "ti-square-check" : "ti-square"}"></i>${i.de}</li>`; }).join("");
+  if (o.items) list = o.items.map(([l, got]) => `<li class="${got ? "got" : ""}"><i class="ti ${got ? "ti-square-check" : "ti-square"}"></i>${l}</li>`).join("");
   if (o.clues) list = [["d1", "Zahl 1: Buch"], ["d2", "Zahl 2: Uhr"], ["d3", "Zahl 3: E-Mail"]].map(([k, l]) => `<li class="${P.clues[k] != null ? "got" : ""}"><i class="ti ${P.clues[k] != null ? "ti-square-check" : "ti-square"}"></i>${l}${P.clues[k] != null ? `: <b>${P.clues[k]}</b>` : ""}</li>`).join("");
   $("#goalList").innerHTML = list;
   if (o.target) W.markerAt(o.area, o.target); else W.setMarker(null, null);
@@ -202,7 +237,15 @@ function setupControls() {
     const end = (e) => { if (e.pointerId !== id) return; id = null; knob.style.transform = ""; W.setJoystick(0, 0); };
     joy.addEventListener("pointerup", end); joy.addEventListener("pointercancel", end);
     $("#useBtn").onclick = () => W.useFocus();
-  } else $("#help").classList.remove("hidden");
+  } else {
+    $("#help").classList.remove("hidden");
+    const help = (on) => ($("#help").innerHTML = on
+      ? `<kbd>W A S D</kbd> gehen · <kbd>Maus</kbd> schauen · <kbd>E</kbd> / <kbd>Klick</kbd> benutzen · <kbd>Esc</kbd> Maus frei`
+      : `<kbd>Klick ins Bild</kbd> = mit der Maus schauen · <kbd>W A S D</kbd> gehen · <kbd>E</kbd> benutzen`);
+    W.hooks.onLock = help; help(false);
+    let lockFails = 0;
+    document.addEventListener("pointerlockerror", () => { if (++lockFails === 2) toast("Maus-Steuerung: klick nochmal ins Bild. Oder halte die Maus gedrückt und zieh."); });
+  }
   $("#phoneBtn").onclick = () => openPhone();
   $("#setBtn").onclick = () => openSettings();
 }
@@ -229,6 +272,7 @@ async function fadeTo(fn) {
 // ---------- interactions ----------
 W.hooks.onFocus = showPrompt;
 W.hooks.enabled = (id) => {
+  for (const C of [C2, C3]) { const r = C.enabled(id); if (r !== undefined) return r; }
   if (id === "flat_door") return true;
   if (["note", "book", "clock", "laptop", "keybox", "schulz_flat"].includes(id)) return P.step === "escape" || P.step === "done";
   return true;
@@ -281,14 +325,19 @@ const USE = {
   laptop() { openLaptop(); },
   keybox() { openLock(); },
   schulz_flat() { schulzHints(); },
-  flat_door() { if (P.step !== "done") toast("Ohne Schlüssel gehst du nicht raus!"); else toast("Kapitel 2 kommt bald. Bis dann!"); },
+  flat_door() {
+    if (P.step === "done") return startChapter(2);
+    if (chapterOf(P.step) === 2) return C2.leaveFlat();
+    toast("Ohne Schlüssel gehst du nicht raus!");
+  },
+  ...C2.USE, ...C3.USE,
 };
 
 // ---------- scene: message ----------
 function receive(id) {
   if (!P.msgs.includes(id)) { P.msgs.push(id); P.unread = (P.unread || 0) + 1; save(); }
   badge(); tone(988, 0, 0.12); tone(1319, 0.12, 0.18);
-  toast("Neue Nachricht von " + S.MESSAGES[id].from);
+  toast("Neue Nachricht von " + MSG[id].from);
 }
 function openPhone(tab = P.unread ? "msgs" : "msgs") {
   P.unread = 0; save(); badge();
@@ -305,17 +354,18 @@ function openPhone(tab = P.unread ? "msgs" : "msgs") {
 }
 function phoneMsgs(b) {
   if (!P.msgs.length) { b.innerHTML = `<div class="en">Noch keine Nachrichten.</div>`; return; }
-  b.innerHTML = [...P.msgs].reverse().map((id) => { const m = S.MESSAGES[id]; return `<div class="msg"><div class="mh"><span>${m.from}</span><span>${m.time}</span></div><div>${m.de} <button class="rep btn" style="padding:2px 6px" data-say="${id}"><i class="ti ti-volume"></i></button></div><div class="en">${m.en}</div></div>`; }).join("") + `<div id="mq"></div>`;
-  b.querySelectorAll("[data-say]").forEach((x) => (x.onclick = () => say(S.MESSAGES[x.dataset.say].de)));
-  if (P.step === "msg") welcomeCheck($("#mq"));
+  b.innerHTML = [...P.msgs].reverse().filter((id) => MSG[id]).map((id) => { const m = MSG[id]; return `<div class="msg"><div class="mh"><span>${m.from}</span><span>${m.time}</span></div><div>${esc(nm(m.de))} <button class="rep btn" style="padding:2px 6px" data-say="${id}"><i class="ti ti-volume"></i></button></div><div class="en">${esc(nm(m.en))}</div></div>`; }).join("") + `<div id="mq"></div>`;
+  b.querySelectorAll("[data-say]").forEach((x) => (x.onclick = () => say(nm(MSG[x.dataset.say].de))));
+  const m = P.msgs.map((id) => MSG[id]).find((x) => x && x.check && x.step === P.step);
+  if (m) msgCheck($("#mq"), m);
 }
-async function welcomeCheck(root) {
+async function msgCheck(root, m) {
   root.innerHTML = `<div class="fb tip"><i class="ti ti-bulb"></i> Hast du alles verstanden? Drei kurze Fragen.</div>`;
   let wrong = 0;
-  for (const q of S.MESSAGES.welcome.check) { wrong += await mc(root, q); }
-  P.stars.msg = Math.max(1, 3 - wrong);
-  P.step = "ticket"; save(); gain(10); addWords("message");
-  root.insertAdjacentHTML("beforeend", `<div style="margin-top:14px">${starHtml(P.stars.msg)}</div><button class="btn pri big" id="mgo" style="margin-top:12px">Los geht's: zum Fahrkartenautomaten</button>`);
+  for (const q of m.check) { wrong += await mc(root, q); }
+  P.stars[m.star] = Math.max(1, 3 - wrong);
+  P.step = m.next; save(); gain(10); addWords(m.words);
+  root.insertAdjacentHTML("beforeend", `<div style="margin-top:14px">${starHtml(P.stars[m.star])}</div><button class="btn pri big" id="mgo" style="margin-top:12px">${m.go}</button>`);
   $("#mgo").onclick = closePanel;
 }
 function phoneWords(b) {
@@ -502,9 +552,21 @@ const GOAL_LABEL = {
   can: { greet: "Hallo sagen", sim: "SIM-Karte fragen", pay: "bezahlen", bye: "Tschüss sagen" },
   schulz: { greet: "grüßen", name: "Name", origin: "woher?", job: "Beruf" },
 };
-const hasKey = () => !!localStorage.getItem("berlin:gemini");
+// Gemini key: pasted in settings (this browser only), or on localhost from public/berlin/.env (gitignored, never deployed).
+let envKey = "";
+async function loadEnvKey() {
+  if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return;
+  try {
+    const r = await fetch("./.env", { cache: "no-store" });
+    if (!r.ok) return;
+    const m = (await r.text()).match(/^\s*GEMINI_API_KEY\s*=\s*["']?([A-Za-z0-9_\-]{20,})/m);
+    if (m) envKey = m[1];
+  } catch {}
+}
+const apiKey = () => localStorage.getItem("berlin:gemini") || envKey;
+const hasKey = () => !!apiKey();
 async function gemini(system, hist) {
-  const key = localStorage.getItem("berlin:gemini");
+  const key = apiKey();
   const model = localStorage.getItem("berlin:model") || "gemini-2.5-flash";
   const gc = { responseMimeType: "application/json", temperature: 0.8, maxOutputTokens: 700 };
   if (/2\.5-flash/.test(model)) gc.thinkingConfig = { thinkingBudget: 0 };
@@ -532,9 +594,9 @@ function talk(def, npc, { afterOpen } = {}) {
   return new Promise((resolve) => {
     let ai = hasKey() && !!def.ai;
     const st = { node: def.nodes[def.first], goals: new Set(), hist: [], done: false, busy: false };
-    const labels = GOAL_LABEL[def.id] || {};
+    const labels = GOAL_LABEL[def.id] || def.labels || {};
     const head = `<span class="mode" id="dmode">${ai ? "KI" : "Skript"}</span>`;
-    const b = openPanel({ icon: "ti-message-circle", title: def.name, sub: def.role, color: def.id === "can" ? "ok" : "g", extraHead: head, onClose: () => { W.setTalking(npc, false); resolve(st.done); } });
+    const b = openPanel({ icon: "ti-message-circle", title: def.name, sub: def.role, color: def.id === "can" ? "ok" : def.du ? "i" : "g", extraHead: head, onClose: () => { W.setTalking(npc, false); resolve(st.done); } });
     b.innerHTML = `<div class="chips" id="dgoals" style="margin:0 0 10px"></div><div class="log" id="log"></div><div class="chips" id="chips"></div><div class="say"><input class="in" id="sayIn" placeholder="Antworte auf Deutsch …" autocomplete="off" enterkeyhint="send"><button class="ib" id="mic" aria-label="Sprechen"><i class="ti ti-microphone"></i></button><button class="ib pri" id="send" aria-label="Senden"><i class="ti ti-send"></i></button></div><div id="tip"></div>`;
     const log = $("#log");
     const drawGoals = () => { $("#dgoals").innerHTML = Object.entries(labels).map(([k, l]) => `<span class="chip" style="padding:5px 10px;font-size:12.5px;${st.goals.has(k) ? "background:var(--ok2);border-color:var(--ok);color:var(--ok3)" : ""}"><i class="ti ${st.goals.has(k) ? "ti-check" : "ti-circle-dashed"}"></i> ${l}</span>`).join(""); };
@@ -605,7 +667,7 @@ function talk(def, npc, { afterOpen } = {}) {
         else { sfx.bad(); await npcSay(pickedReply.react || "Hm? Wie bitte?"); tip(esc(pickedReply.why || "")); return; }
       } else {
         const acc = n.accept || [];
-        const hit = acc.includes("") || keywordHits(text, acc).hits.length > 0;
+        const hit = acc.includes("") || (acc.length > 0 && keywordHits(text, acc).hits.length > 0) || (!!n.acceptRe && new RegExp(n.acceptRe, "i").test(text));
         if (!hit) { sfx.bad(); await npcSay("Wie bitte? Das verstehe ich nicht."); tip(`<i class="ti ti-bulb"></i> ${n.hint || "Try one of the ideas above."}`); return; }
         okNext = n.acceptNext; end = !!n.acceptEnd; goals = n.acceptGoals || [];
       }
@@ -783,17 +845,25 @@ function openLock() {
 
 // ---------- chapter end ----------
 function finish() {
-  P.step = "done"; P.f.done = true; save(); gain(50); sfx.win();
+  P.step = "done"; P.f.done = true; save();
+  chapterEnd(1);
+}
+function chapterEnd(n) {
+  const C = CH[n - 1];
+  P.done = { ...P.done, [n]: true }; save(); gain(50); sfx.win();
   renderGoal();
-  const stars = Object.values(P.stars);
-  const total = stars.reduce((a, b) => a + b, 0), max = stars.length * 3;
-  const mins = Math.max(1, Math.round((Date.now() - P.started) / 60000));
-  const b = openPanel({ icon: "ti-key", title: "Kapitel 1 geschafft!", sub: "Du hast den Schlüssel. Willkommen zu Hause.", color: "ok" });
+  const keys = Object.keys(P.stars).filter((k) => chOfKey(k) === n);
+  const total = keys.reduce((a, k) => a + P.stars[k], 0), max = keys.length * 3;
+  const mins = Math.max(1, Math.round((Date.now() - (P.chStart?.[n] || P.started)) / 60000));
+  const next = CH[n];
+  const b = openPanel({ icon: C.icon, title: `Kapitel ${n} geschafft!`, sub: C.doneSub, color: "ok" });
   b.innerHTML = `<div class="feat" style="grid-template-columns:repeat(3,1fr)"><div><i class="ti ti-star-filled" style="color:var(--m)"></i>${total}/${max} Sterne</div><div><i class="ti ti-notebook" style="color:var(--i)"></i>${Object.keys(P.words).length} Wörter</div><div><i class="ti ti-bolt" style="color:var(--ok)"></i>${P.xp} XP</div></div>
     <div class="q" style="margin-top:16px">Mission im echten Leben</div><div class="en">Pick one for today. It's how the game leaves the screen.</div>
-    <div class="opts">${S.MISSIONS.map((m) => `<label class="opt" style="cursor:pointer"><input type="checkbox" data-m="${m.id}" ${P.missions[m.id] ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--ok)"><span>${m.de}<div class="en">${m.en}</div></span></label>`).join("")}</div>
+    <div class="opts">${C.missions.map((m) => `<label class="opt" style="cursor:pointer"><input type="checkbox" data-m="${m.id}" ${P.missions[m.id] ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--ok)"><span>${m.de}<div class="en">${m.en}</div></span></label>`).join("")}</div>
     <div class="row"><button class="btn pri" id="fw" style="flex:1"><i class="ti ti-repeat"></i> Wörter üben</button><a class="btn" href="../german/" style="flex:1;text-decoration:none"><i class="ti ti-school"></i> Trainingsraum</a></div>
-    <div class="fb tip" style="margin-top:12px"><i class="ti ti-hourglass"></i> Kapitel 2: <b>Anmeldung</b> beim Bürgeramt kommt bald. (${mins} Min. gespielt)</div>`;
+    ${next ? `<button class="btn pri big" id="fnext" style="margin-top:12px"><i class="ti ti-player-play"></i> Weiter: Kapitel ${next.n} · ${next.title}</button>` : `<div class="fb tip" style="margin-top:12px"><i class="ti ti-hourglass"></i> Kapitel 4 kommt bald.</div>`}
+    <div class="en" style="text-align:center;margin-top:8px">${mins} Min. gespielt</div>`;
+  if (next) $("#fnext").onclick = () => { closePanel(); startChapter(next.n); };
   b.querySelectorAll("[data-m]").forEach((x) => (x.onchange = () => { P.missions[x.dataset.m] = x.checked ? dayKey() : null; save(); }));
   $("#fw").onclick = () => { closePanel(); openPhone("learn"); };
 }
@@ -804,15 +874,16 @@ function openSettings() {
   const key = localStorage.getItem("berlin:gemini") || "";
   b.innerHTML = `
     <div class="field"><label for="sn">Dein Vorname</label><input class="in" id="sn" value="${esc(P.name)}" maxlength="30" autocomplete="off"></div>
-    <div class="field"><label for="sk">Gemini API key <span class="mode">${key ? "gespeichert" : "fehlt"}</span></label>
+    <div class="field"><label for="sk">Gemini API key <span class="mode">${key ? "gespeichert" : envKey ? "aus .env" : "fehlt"}</span></label>
       <input class="in" id="sk" type="password" placeholder="${key ? "•••••••• (gespeichert)" : "AIza…"}" autocomplete="off" spellcheck="false">
-      <div class="note">Gratis-Key von <b>aistudio.google.com</b> → Get API key. Der Key bleibt <b>nur in diesem Browser</b> (localStorage). Er geht nur an Google, wenn eine Figur spricht. Nie im Code, nie in der Cloud.</div>
+      <div class="note">Gratis-Key von <b>aistudio.google.com</b> → Get API key. Der Key bleibt <b>nur in diesem Browser</b> (localStorage). Er geht nur an Google, wenn eine Figur spricht. Nie im Code, nie in der Cloud.${envKey ? " Lokal ist schon ein Key aus <b>.env</b> aktiv." : ""}</div>
       <input class="in" id="sm" value="${esc(localStorage.getItem("berlin:model") || "gemini-2.5-flash")}" spellcheck="false" aria-label="Modell">
       <div class="row" style="margin-top:4px"><button class="btn pri" id="ss"><i class="ti ti-device-floppy"></i> Speichern</button><button class="btn" id="st"><i class="ti ti-plug-connected"></i> Testen</button>${key ? `<button class="btn" id="sd"><i class="ti ti-trash"></i> Key löschen</button>` : ""}</div><div id="sf"></div></div>
+    ${W.isTouch ? "" : `<div class="sw" style="display:grid;gap:6px">Maus-Empfindlichkeit <input type="range" id="sms" min="0.4" max="2.5" step="0.1" value="${W.look.sens}" style="width:100%"></div>`}
     <label class="sw">Englische Hilfe anzeigen<input type="checkbox" id="se" ${pref.en ? "checked" : ""}></label>
     <div class="sw" style="display:grid;gap:6px">Sprechtempo <input type="range" id="sr" min="0.6" max="1.1" step="0.05" value="${pref.rate}" style="width:100%"></div>
     <label class="sw">Grafik: hoch (Laptop) / niedrig (Handy)<select id="sg" class="in" style="width:auto;padding:8px"><option value="high">hoch</option><option value="low">niedrig</option></select></label>
-    <button class="btn" id="sx" style="margin-top:14px;width:100%"><i class="ti ti-rotate"></i> Kapitel neu starten</button>`;
+    <button class="btn" id="sx" style="margin-top:14px;width:100%"><i class="ti ti-rotate"></i> Alles neu starten (alle Kapitel)</button>`;
   $("#sg").value = localStorage.getItem("berlin:gfx") || (W.isTouch ? "low" : "high");
   $("#ss").onclick = () => {
     P.name = $("#sn").value.trim() || P.name; save();
@@ -832,6 +903,7 @@ function openSettings() {
   $("#sd") && ($("#sd").onclick = () => { localStorage.removeItem("berlin:gemini"); $("#sf").innerHTML = `<div class="fb good">Key gelöscht.</div>`; });
   $("#se").onchange = (e) => { localStorage.setItem("berlin:en", e.target.checked ? "1" : "0"); $("#card").classList.toggle("noen", !e.target.checked); renderGoal(); };
   $("#sr").oninput = (e) => localStorage.setItem("berlin:rate", e.target.value);
+  $("#sms") && ($("#sms").oninput = (e) => { W.look.sens = +e.target.value; localStorage.setItem("berlin:sens", e.target.value); });
   $("#sg").onchange = (e) => { localStorage.setItem("berlin:gfx", e.target.value); $("#sf").innerHTML = `<div class="fb tip">Gilt nach dem Neuladen der Seite.</div>`; };
   let sure = false;
   $("#sx").onclick = () => {
@@ -842,24 +914,64 @@ function openSettings() {
 
 // ---------- start ----------
 function areaForStep() {
+  const ch = chapterOf(P.step);
+  if (ch === 2) return C2.areaFor(P.step);
+  if (ch === 3) return C3.areaFor(P.step);
   if (["start", "msg", "ticket", "validate", "ubahn"].includes(P.step)) return "station";
   if (P.step === "ride") return "ride";
   if (["shop", "schulz"].includes(P.step)) return "street";
   return "flat";
 }
+// Begin chapter n from its first step (also used to replay a finished chapter).
+async function startChapter(n) {
+  for (const k of Object.keys(P.stars)) if (chOfKey(k) === n) delete P.stars[k];
+  P.chStart = { ...P.chStart, [n]: Date.now() };
+  if (n === 1) {
+    Object.assign(P, { step: "msg", f: {}, items: { water: 0, croissant: 0 }, clues: {}, started: Date.now() });
+    save(); await fadeTo(() => go("station")); setTimeout(() => receive("welcome"), 900); return;
+  }
+  P[`c${n}`] = {};
+  P.step = n === 2 ? "c2_msg" : "c3_msg";
+  save();
+  await fadeTo(() => go(n === 2 ? "flat" : "office"));
+  setTimeout(() => receive(n === 2 ? "c2_welcome" : "c3_welcome"), 900);
+}
+let pick = 1;
 function showTitle() {
-  const started = P.step !== "start";
+  const cur = chapterOf(P.step);
+  pick = isEnd(P.step) && cur < CH.length ? cur + 1 : cur;
   const t = $("#title");
-  t.innerHTML = `<div class="tcard"><div class="thero"><div class="k">Kapitel 1 · ${S.CHAPTER.level}</div><h1>Berlin: Ankunft</h1><p>Du ziehst nach Berlin. Alles ist auf Deutsch.</p></div>
+  t.innerHTML = `<div class="tcard"><div class="thero"><div class="k" id="tk"></div><h1 id="th"></h1><p id="tp"></p></div>
     <div class="tbody">
-      <div class="feat"><div><i class="ti ti-walk" style="color:var(--w)"></i>Laufen & lesen</div><div><i class="ti ti-messages" style="color:var(--ok)"></i>Mit Menschen sprechen</div><div><i class="ti ti-puzzle" style="color:var(--g)"></i>Rätsel & Escape Room</div><div><i class="ti ti-book" style="color:var(--m)"></i>Ein echtes Buch</div></div>
+      <div class="chips" id="tch" style="justify-content:center"></div>
+      <div class="feat"><div><i class="ti ti-walk" style="color:var(--w)"></i>Laufen & lesen</div><div><i class="ti ti-messages" style="color:var(--ok)"></i>Mit Menschen sprechen</div><div><i class="ti ti-puzzle" style="color:var(--g)"></i>Rätsel & Spiele</div><div><i class="ti ti-book" style="color:var(--m)"></i>Echte Texte</div></div>
       ${P.name ? "" : `<div class="field" style="margin:0"><label for="tn">Wie heißt du? <span class="en">(first name, used in the dialogs)</span></label><input class="in" id="tn" maxlength="30" autocomplete="off" placeholder="Vorname"></div>`}
-      <div class="en" style="margin:0"><i class="ti ${hasKey() ? "ti-sparkles" : "ti-script"}"></i> ${hasKey() ? "Die Figuren sprechen mit Gemini (KI)." : "Figuren: Skript. Für freie Gespräche: Gemini-Key in den Einstellungen."}</div>
+      <div class="en" style="margin:0"><i class="ti ${hasKey() ? "ti-sparkles" : "ti-script"}"></i> ${hasKey() ? `Die Figuren sprechen mit Gemini (KI)${!localStorage.getItem("berlin:gemini") && envKey ? ", Key aus .env" : ""}.` : "Figuren: Skript. Für freie Gespräche: Gemini-Key in den Einstellungen."}</div>
       <button class="btn pri big" id="tgo" disabled><i class="ti ti-player-play"></i> <span id="tgoT">Lade Berlin …</span></button>
-      <div class="en" style="margin:0;text-align:center">${W.isTouch ? "Links: Joystick zum Gehen · Rechts wischen zum Schauen" : "W A S D gehen · Maus ziehen zum Schauen · E benutzen"}</div>
+      <div class="en" style="margin:0;text-align:center">${W.isTouch ? "Links: Joystick zum Gehen · Rechts wischen zum Schauen" : "W A S D gehen · einmal ins Bild klicken, dann schaut die Maus · E benutzen"}</div>
     </div></div>`;
+  drawTitle();
   return t;
 }
+function drawTitle() {
+  const C = CH[pick - 1], cur = chapterOf(P.step);
+  $("#tk").textContent = `Kapitel ${C.n} · ${C.level}`;
+  $("#th").textContent = `Berlin: ${C.title}`;
+  $("#tp").textContent = C.sub;
+  $("#tch").innerHTML = CH.map((c) => {
+    const open = c.n === 1 || P.done[c.n - 1] || c.n === cur;
+    const on = c.n === pick;
+    return `<button class="chip" data-ch="${c.n}" ${open ? "" : "disabled"} style="${on ? "background:var(--i);border-color:var(--i);color:#fff" : open ? "" : "opacity:.45"}"><i class="ti ${P.done[c.n] ? "ti-circle-check" : open ? "ti-player-play" : "ti-lock"}"></i> ${c.n}. ${c.title}</button>`;
+  }).join("");
+  $("#tch").querySelectorAll("[data-ch]").forEach((x) => (x.onclick = () => { pick = +x.dataset.ch; drawTitle(); }));
+  const t = $("#tgoT");
+  if (t && !$("#tgo").disabled) t.textContent = goLabel();
+}
+const goLabel = () => {
+  const cur = chapterOf(P.step);
+  if (pick === cur && !isEnd(P.step)) return P.step === "start" ? "Spiel starten" : "Weiterspielen";
+  return P.done[pick] ? `Kapitel ${pick} nochmal spielen` : `Kapitel ${pick} starten`;
+};
 async function start() {
   const n = $("#tn")?.value.trim();
   if (n) { P.name = n; save(); }
@@ -869,6 +981,9 @@ async function start() {
   $("#xpN").textContent = P.xp;
   badge();
   W.player.frozen = false;
+  W.lockMouse();
+  const cur = chapterOf(P.step);
+  if (pick !== cur || isEnd(P.step)) { await startChapter(pick); $("#c").focus(); return; }
   if (P.step === "start") { P.step = "msg"; save(); setTimeout(() => receive("welcome"), 900); }
   const a = areaForStep();
   if (a === "ride") return ride();
@@ -880,6 +995,7 @@ async function boot() {
   W.initWorld($("#c"));
   W.player.frozen = true;
   setupControls();
+  await loadEnvKey();
   const t = showTitle();
   try {
     await go("station");
@@ -889,8 +1005,10 @@ async function boot() {
     return;
   }
   $("#tgo").disabled = false;
-  $("#tgoT").textContent = P.step === "start" ? "Spiel starten" : "Weiterspielen";
+  $("#tgoT").textContent = goLabel();
   $("#tgo").onclick = start;
-  t.addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#tgo").disabled) start(); });
+  t.addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#tgo").disabled && e.target.id !== "tgo") start(); });
 }
+// shared with ch2.js / ch3.js
+export { P, save, openPanel, closePanel, mc, talk, say, toast, sfx, gain, addWords, starHtml, fadeTo, go, renderGoal, wait, pref, nm, chapterEnd, startChapter, receive };
 boot();

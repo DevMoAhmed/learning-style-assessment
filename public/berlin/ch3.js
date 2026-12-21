@@ -1,8 +1,8 @@
 // Chapter 3 "Erster Arbeitstag": flow, panels and puzzles. Uses the shared helpers from main.js.
 import * as W from "./world.js";
 import * as S3 from "./story3.js";
-import { $, esc, shuffle } from "../engine/util.js";
-import { P, save, openPanel, closePanel, mc, talk, say, toast, sfx, gain, addWords, starHtml, fadeTo, renderGoal, wait, pref, nm, chapterEnd, receive } from "./main.js";
+import { $, esc } from "../engine/util.js";
+import { P, save, openPanel, closePanel, mc, talk, say, toast, sfx, gain, addWords, starHtml, fadeTo, renderGoal, wait, pref, nm, chapterEnd, receive, orderPuzzle } from "./main.js";
 
 export const STEPS = ["c3_msg", "c3_reception", "c3_lena", "c3_desk", "c3_coffee", "c3_meeting", "c3_done"];
 const st = () => (P.c3 ||= {});
@@ -103,35 +103,6 @@ async function coffee() {
   draw();
 }
 
-// Word order: build the sentence from tiles (verb in position 2).
-function orderPuzzle(root, s) {
-  return new Promise((resolve) => {
-    let pool = shuffle([...s.tiles]);
-    if (pool.join(" ") === s.tiles.join(" ")) pool = [...pool.slice(1), pool[0]];
-    const built = []; let wrong = 0;
-    const box = document.createElement("div"); box.style.marginTop = "14px"; root.appendChild(box);
-    const draw = () => {
-      box.innerHTML = `<div class="q">Bau den Satz</div>${pref.en ? `<div class="en">${s.en}</div>` : ""}
-        <div style="min-height:52px;border:2px dashed #cbd5e1;border-radius:14px;padding:8px;margin-top:8px;display:flex;flex-wrap:wrap;gap:8px">${built.map((t, i) => `<button class="chip" data-b="${i}">${esc(t)}</button>`).join("") || `<span class="en" style="margin:6px">Tipp die Wörter in der richtigen Reihenfolge.</span>`}</div>
-        <div class="chips" style="margin-top:10px">${pool.map((t, i) => `<button class="chip" data-p="${i}">${esc(t)}</button>`).join("")}</div>
-        <button class="btn pri" data-ok style="margin-top:10px"><i class="ti ti-check"></i> Prüfen</button><div class="ofb"></div>`;
-      box.querySelectorAll("[data-p]").forEach((x) => (x.onclick = () => { built.push(pool.splice(+x.dataset.p, 1)[0]); draw(); }));
-      box.querySelectorAll("[data-b]").forEach((x) => (x.onclick = () => { pool.push(built.splice(+x.dataset.b, 1)[0]); draw(); }));
-      box.querySelector("[data-ok]").onclick = () => {
-        const fb = box.querySelector(".ofb");
-        if (pool.length) { fb.innerHTML = `<div class="fb tip">Benutz alle Wörter.</div>`; return; }
-        const said = built.join(" ").toLowerCase();
-        const hit = s.ok.find((o) => o.toLowerCase() === said);
-        if (hit) {
-          sfx.good(); say(hit);
-          box.innerHTML = `<div class="fb good"><i class="ti ti-check"></i> <b>${esc(hit)}</b></div>`;
-          setTimeout(() => resolve(wrong), 900);
-        } else { wrong++; sfx.bad(); fb.innerHTML = `<div class="fb warn">${S3.STANDUP.rule}${pref.en ? `<div class="en">${S3.STANDUP.ruleEn}</div>` : ""}</div>`; }
-      };
-    };
-    draw();
-  });
-}
 async function standup() {
   if (P.step !== "c3_meeting") return toast(after("c3_meeting") ? "Das Stand-up ist vorbei. Feierabend!" : "Das Stand-up ist um 10 Uhr.");
   const U = S3.STANDUP;
@@ -147,7 +118,7 @@ async function standup() {
   let wrong = await mc($("#sq"), U.q);
   await bub(U.turn, "lena");
   $("#sq").innerHTML = `<div class="fb tip"><i class="ti ti-bulb"></i> ${U.rule}${pref.en ? `<div class="en">${U.ruleEn}</div>` : ""}</div>`;
-  for (const s of U.sentences) wrong += await orderPuzzle($("#sq"), s);
+  for (const s of U.sentences) wrong += await orderPuzzle($("#sq"), s, U);
   $("#sq").innerHTML = "";
   await bub(U.end, "lena");
   P.stars.c3_meeting = Math.max(1, 3 - Math.floor(wrong / 2)); P.step = "c3_done"; save(); gain(30); addWords("c3_meeting");

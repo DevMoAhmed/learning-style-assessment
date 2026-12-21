@@ -3,8 +3,12 @@ import * as W from "./world.js";
 import * as S from "./story.js";
 import * as S2 from "./story2.js";
 import * as S3 from "./story3.js";
+import * as S4 from "./story4.js";
+import * as S5 from "./story5.js";
 import * as C2 from "./ch2.js";
 import * as C3 from "./ch3.js";
+import * as C4 from "./ch4.js";
+import * as C5 from "./ch5.js";
 import { $, esc, shuffle, dayKey } from "../engine/util.js";
 import { gradeText, keywordHits } from "../engine/grade.js";
 import { review, isDue } from "../engine/srs.js";
@@ -12,7 +16,7 @@ import { speak, canListen, listen, listenError } from "../engine/speech.js";
 
 // ---------- save ----------
 const KEY = "berlin:save";
-const fresh = () => ({ v: 1, step: "start", name: "", xp: 0, stars: {}, f: {}, items: { water: 0, croissant: 0 }, clues: {}, words: {}, cards: {}, msgs: [], unread: 0, missions: {}, started: Date.now(), done: {}, chStart: {}, c2: {}, c3: {} });
+const fresh = () => ({ v: 1, step: "start", name: "", xp: 0, stars: {}, f: {}, items: { water: 0, croissant: 0 }, clues: {}, words: {}, cards: {}, msgs: [], unread: 0, missions: {}, started: Date.now(), done: {}, chStart: {}, c2: {}, c3: {}, c4: {}, c5: {} });
 let P = load();
 function load() {
   let p; try { p = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { p = fresh(); }
@@ -28,19 +32,24 @@ const pref = {
 const CH1_STEPS = ["start", "msg", "ticket", "validate", "ubahn", "ride", "shop", "schulz", "escape", "done"];
 const CH = [
   { n: 1, title: "Ankunft", level: "A1", sub: "Du ziehst nach Berlin. Alles ist auf Deutsch.", steps: CH1_STEPS, missions: S.MISSIONS, doneSub: "Du hast den Schlüssel. Willkommen zu Hause.", icon: "ti-key" },
-  { ...S2.CHAPTER, steps: C2.STEPS, missions: S2.MISSIONS, doneSub: "Du wohnst jetzt offiziell in Berlin.", icon: "ti-file-certificate" },
-  { ...S3.CHAPTER, steps: C3.STEPS, missions: S3.MISSIONS, doneSub: "Dein erster Arbeitstag: geschafft!", icon: "ti-briefcase" },
+  { ...S2.CHAPTER, steps: C2.STEPS, missions: S2.MISSIONS, doneSub: "Du wohnst jetzt offiziell in Berlin.", icon: "ti-file-certificate", start: ["c2_msg", "flat", "c2_welcome"] },
+  { ...S3.CHAPTER, steps: C3.STEPS, missions: S3.MISSIONS, doneSub: "Dein erster Arbeitstag: geschafft!", icon: "ti-briefcase", start: ["c3_msg", "office", "c3_welcome"] },
+  { ...S4.CHAPTER, steps: C4.STEPS, missions: S4.MISSIONS, doneSub: "Dein Konto ist offen. Das Gehalt kann kommen!", icon: "ti-building-bank", start: ["c4_msg", "flat", "c4_welcome"] },
+  { ...S5.CHAPTER, steps: C5.STEPS, missions: S5.MISSIONS, doneSub: "Deine erste Präsentation auf Deutsch: geschafft!", icon: "ti-presentation", start: ["c5_msg", "office", "c5_welcome"] },
 ];
+// Chapter modules (2+): each owns its steps, labels, objectives and interactions.
+const MODS = { 2: C2, 3: C3, 4: C4, 5: C5 };
 const STEPS = CH.flatMap((c) => c.steps);
 const chapterOf = (step) => (CH.find((c) => c.steps.includes(step)) || CH[0]).n;
 const isEnd = (step) => CH.some((c) => c.steps[c.steps.length - 1] === step);
-const chOfKey = (k) => (/^c2_/.test(k) ? 2 : /^c3_/.test(k) ? 3 : 1);
+const chOfKey = (k) => +(/^c(\d)_/.exec(k)?.[1] || 1);
+const mod = () => MODS[chapterOf(P.step)];
 const before = (s) => STEPS.indexOf(P.step) < STEPS.indexOf(s);
 const userName = () => (P.name || "Alex").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "") + ".mansour";
 const nm = (s) => String(s).replaceAll("{name}", P.name || "Alex").replaceAll("{NAME}", (P.name || "Alex").toUpperCase()).replaceAll("{user}", userName());
 Object.assign(S.MESSAGES.welcome, { step: "msg", next: "ticket", star: "msg", words: "message", go: "Los geht's: zum Fahrkartenautomaten" });
-const MSG = { ...S.MESSAGES, ...S2.MESSAGES, ...S3.MESSAGES };
-const WORDS = { ...S.WORDS, ...S2.WORDS, ...S3.WORDS };
+const MSG = { ...S.MESSAGES, ...S2.MESSAGES, ...S3.MESSAGES, ...S4.MESSAGES, ...S5.MESSAGES };
+const WORDS = { ...S.WORDS, ...S2.WORDS, ...S3.WORDS, ...S4.WORDS, ...S5.WORDS };
 
 // ---------- small helpers ----------
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -72,6 +81,7 @@ const sfx = {
   good: () => { tone(660, 0, 0.14); tone(880, 0.1, 0.22); },
   bad: () => tone(240, 0, 0.25, "triangle", 0.1),
   coin: () => tone(1250, 0, 0.07, "square", 0.04),
+  ring: () => { for (let i = 0; i < 6; i++) tone(i % 2 ? 880 : 1046, i * 0.09, 0.08, "square", 0.035); for (let i = 0; i < 6; i++) tone(i % 2 ? 880 : 1046, 0.75 + i * 0.09, 0.08, "square", 0.035); },
   chime: () => { tone(784, 0, 0.5, "sine", 0.16); tone(622, 0.38, 0.8, "sine", 0.16); return wait(1100); },
   win: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.12, 0.3)),
 };
@@ -119,12 +129,16 @@ function closePanel() {
 $("#sheet").addEventListener("pointerdown", (e) => { if (e.target.id === "sheet" && $("#px")) closePanel(); });
 addEventListener("keydown", (e) => { if (e.key === "Escape" && panelOpen && $("#px")) closePanel(); });
 
+// Panels scroll inside #card: bring new content into view.
+const reveal = (el) => requestAnimationFrame(() => el?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+const down = () => requestAnimationFrame(() => { const c = $("#card"); c.scrollTo({ top: c.scrollHeight, behavior: "smooth" }); });
 // Multiple choice inside a panel. Resolves with the number of wrong tries.
 function mc(root, { q, en, opts, a, why = {} }, { speakQ = false } = {}) {
   return new Promise((resolve) => {
     const box = document.createElement("div");
     box.innerHTML = `<div class="q">${q}</div>${en ? `<div class="en">${en}</div>` : ""}<div class="opts">${opts.map((o, i) => `<button class="opt" data-i="${i}"><i class="ti ti-circle"></i>${o}</button>`).join("")}</div><div class="fbx"></div>`;
     root.appendChild(box);
+    reveal(box);
     if (speakQ) say(q.replace(/<[^>]+>/g, ""));
     let wrong = 0;
     box.querySelectorAll(".opt").forEach((b) => (b.onclick = () => {
@@ -157,16 +171,16 @@ const LABEL = {
 function showPrompt(id) {
   const p = $("#prompt"), u = $("#useBtn");
   if (!id) { p.classList.add("hidden"); u.classList.add("hidden"); return; }
-  const [de, en] = LABEL[id] || [id, ""];
+  const M = mod();
+  const [de, en] = M?.label?.(id) || M?.LABEL?.[id] || LABEL[id] || [id, ""];
   $("#promptT").innerHTML = `${de}${pref.en ? ` <small>${en}</small>` : ""}`;
   $("#useT").textContent = de.split(" ")[0];
   if (W.isTouch) u.classList.remove("hidden"); else p.classList.remove("hidden");
 }
 function objective() {
   const a = W.currentArea();
-  const ch = chapterOf(P.step);
-  if (ch === 2) return C2.objective(a);
-  if (ch === 3) return C3.objective(a);
+  const M = mod();
+  if (M) return M.objective(a);
   switch (P.step) {
     case "msg": return { de: "Lies die Nachricht auf deinem Handy.", en: "Read the message on your phone (top right)." };
     case "ticket": return { de: "Kauf eine Fahrkarte am Automaten.", en: "Buy a ticket at the machine. Follow the sign „Fahrkarten“.", area: "station", target: "machine" };
@@ -195,7 +209,7 @@ function objective() {
 function syncWorld() {
   document.title = `Berlin · Kapitel ${chapterOf(P.step)}`;
   W.flatMode(chapterOf(P.step) >= 2);
-  C2.sync(); C3.sync();
+  for (const M of Object.values(MODS)) M.sync();
 }
 function renderGoal() {
   syncWorld();
@@ -272,12 +286,13 @@ async function fadeTo(fn) {
 // ---------- interactions ----------
 W.hooks.onFocus = showPrompt;
 W.hooks.enabled = (id) => {
-  for (const C of [C2, C3]) { const r = C.enabled(id); if (r !== undefined) return r; }
+  const cur = mod();
+  for (const C of [cur, ...Object.values(MODS).filter((m) => m !== cur)]) { const r = C?.enabled(id); if (r !== undefined) return r; }
   if (id === "flat_door") return true;
   if (["note", "book", "clock", "laptop", "keybox", "schulz_flat"].includes(id)) return P.step === "escape" || P.step === "done";
   return true;
 };
-W.hooks.onUse = (id) => { showPrompt(null); (USE[id] || (() => {}))(); };
+W.hooks.onUse = (id) => { showPrompt(null); (mod()?.USE?.[id] || USE[id] || (() => {}))(); };
 const USE = {
   machine() { if (P.step === "msg") return toast("Lies zuerst deine Nachricht (Handy oben rechts)."); if (P.f.ticket) return toast("Du hast schon eine Fahrkarte."); ticketMachine(); },
   validator() { if (!P.f.ticket) return toast("Zuerst brauchst du eine Fahrkarte."); if (P.f.validated) return toast("Deine Fahrkarte ist schon entwertet."); validator(); },
@@ -358,6 +373,7 @@ function phoneMsgs(b) {
   b.querySelectorAll("[data-say]").forEach((x) => (x.onclick = () => say(nm(MSG[x.dataset.say].de))));
   const m = P.msgs.map((id) => MSG[id]).find((x) => x && x.check && x.step === P.step);
   if (m) msgCheck($("#mq"), m);
+  else mod()?.phoneTask?.($("#mq"));
 }
 async function msgCheck(root, m) {
   root.innerHTML = `<div class="fb tip"><i class="ti ti-bulb"></i> Hast du alles verstanden? Drei kurze Fragen.</div>`;
@@ -602,8 +618,10 @@ function talk(def, npc, { afterOpen } = {}) {
     const drawGoals = () => { $("#dgoals").innerHTML = Object.entries(labels).map(([k, l]) => `<span class="chip" style="padding:5px 10px;font-size:12.5px;${st.goals.has(k) ? "background:var(--ok2);border-color:var(--ok);color:var(--ok3)" : ""}"><i class="ti ${st.goals.has(k) ? "ti-check" : "ti-circle-dashed"}"></i> ${l}</span>`).join(""); };
     const scroll = () => (log.scrollTop = log.scrollHeight);
     const npcSay = async (de, en) => {
-      log.insertAdjacentHTML("beforeend", `<div class="bub npc">${esc(nm(de))}<button class="rep" aria-label="Nochmal"><i class="ti ti-volume"></i></button>${en ? `<div class="en">${esc(nm(en))}</div>` : ""}</div>`);
+      const txt = `${esc(nm(de))}${en ? `<div class="en">${esc(nm(en))}</div>` : ""}`;
+      log.insertAdjacentHTML("beforeend", `<div class="bub npc">${def.blur ? `<span class="blurT" style="filter:blur(6px);cursor:pointer;display:block" title="Tippen: Text zeigen">${txt}</span>` : txt}<button class="rep" aria-label="Nochmal"><i class="ti ti-volume"></i></button></div>`);
       const last = log.lastElementChild; last.querySelector(".rep").onclick = () => say(nm(de));
+      last.querySelector(".blurT")?.addEventListener("click", (e) => (e.currentTarget.style.filter = "none"));
       scroll();
       W.setTalking(npc, true);
       await say(nm(de));
@@ -695,9 +713,71 @@ function talk(def, npc, { afterOpen } = {}) {
       st.hist.push({ role: "model", text: JSON.stringify({ say: nm(first.say), en: first.en, fix: "", why: "", done: [], end: false, ideas: [] }) });
       await npcSay(first.say, first.en);
       chips(shuffle([...first.replies]));
+      if (def.blur) tip(`<i class="ti ti-ear"></i> Am Telefon siehst du nichts: Hör gut zu! Den Text zeigst du mit einem Tipp darauf.`);
       afterOpen?.();
       $("#sayIn").focus({ preventScroll: true });
     })();
+  });
+}
+
+// ---------- shared puzzles (chapters 3+) ----------
+// Word order: build the sentence from tiles. rule = { rule, ruleEn } shown after a wrong try.
+function orderPuzzle(root, s, rule) {
+  return new Promise((resolve) => {
+    let pool = shuffle([...s.tiles]);
+    if (pool.join(" ") === s.tiles.join(" ")) pool = [...pool.slice(1), pool[0]];
+    const built = []; let wrong = 0;
+    const box = document.createElement("div"); box.style.marginTop = "14px"; root.appendChild(box);
+    const draw = () => {
+      reveal(box);
+      box.innerHTML = `<div class="q">Bau den Satz</div>${pref.en ? `<div class="en">${s.en}</div>` : ""}
+        <div style="min-height:52px;border:2px dashed #cbd5e1;border-radius:14px;padding:8px;margin-top:8px;display:flex;flex-wrap:wrap;gap:8px">${built.map((t, i) => `<button class="chip" data-b="${i}">${esc(t)}</button>`).join("") || `<span class="en" style="margin:6px">Tipp die Wörter in der richtigen Reihenfolge.</span>`}</div>
+        <div class="chips" style="margin-top:10px">${pool.map((t, i) => `<button class="chip" data-p="${i}">${esc(t)}</button>`).join("")}</div>
+        <button class="btn pri" data-ok style="margin-top:10px"><i class="ti ti-check"></i> Prüfen</button><div class="ofb"></div>`;
+      box.querySelectorAll("[data-p]").forEach((x) => (x.onclick = () => { built.push(pool.splice(+x.dataset.p, 1)[0]); draw(); }));
+      box.querySelectorAll("[data-b]").forEach((x) => (x.onclick = () => { pool.push(built.splice(+x.dataset.b, 1)[0]); draw(); }));
+      box.querySelector("[data-ok]").onclick = () => {
+        const fb = box.querySelector(".ofb");
+        if (pool.length) { fb.innerHTML = `<div class="fb tip">Benutz alle Wörter.</div>`; return; }
+        const said = built.join(" ").toLowerCase();
+        const hit = s.ok.find((o) => o.toLowerCase() === said);
+        if (hit) {
+          sfx.good(); say(hit);
+          box.innerHTML = `<div class="fb good"><i class="ti ti-check"></i> <b>${esc(hit)}</b></div>`;
+          setTimeout(() => resolve(wrong), 900);
+        } else { wrong++; sfx.bad(); fb.innerHTML = `<div class="fb warn">${rule.rule}${pref.en ? `<div class="en">${rule.ruleEn}</div>` : ""}</div>`; }
+      };
+    };
+    draw();
+  });
+}
+// Fill-the-gaps text (e-mails). parts: strings and { opts, a, why }. Resolves with the number of wrong sends.
+function cloze(root, parts) {
+  return new Promise((resolve) => {
+    const box = document.createElement("div"); box.style.marginTop = "10px"; root.appendChild(box);
+    let wrong = 0;
+    reveal(box);
+    box.innerHTML = `<div class="paper" style="line-height:2.2;font-size:15px">${parts.map((p, i) => typeof p === "string" ? esc(nm(p)).replace(/\n/g, "<br>") : `<select class="in" data-g="${i}" style="display:inline-block;width:auto;max-width:100%;padding:3px 8px;margin:2px 0;font:inherit"><option value="-1">…</option>${p.opts.map((o, j) => `<option value="${j}">${esc(nm(o))}</option>`).join("")}</select>`).join("")}</div>
+      <button class="btn pri" data-ok style="margin-top:10px"><i class="ti ti-send"></i> Senden</button><div class="cfb"></div>`;
+    box.querySelectorAll("select").forEach((s) => (s.onchange = () => (s.style.borderColor = "")));
+    box.querySelector("[data-ok]").onclick = () => {
+      const bad = []; let empty = false;
+      box.querySelectorAll("select").forEach((s) => {
+        const p = parts[+s.dataset.g], v = +s.value, ok = v === p.a;
+        s.style.borderColor = ok ? "var(--ok)" : "#f59e0b";
+        if (v < 0) empty = true; else if (!ok) bad.push(nm(p.why?.[v] || "Nicht ganz."));
+      });
+      if (empty || bad.length) {
+        if (bad.length) { wrong++; sfx.bad(); }
+        box.querySelector(".cfb").innerHTML = `<div class="fb warn">${[...bad, ...(empty ? ["Füll alle Lücken aus."] : [])].join("<br>")}</div>`;
+        return;
+      }
+      sfx.good();
+      box.querySelectorAll("select").forEach((s) => (s.disabled = true));
+      box.querySelector("[data-ok]").remove();
+      box.querySelector(".cfb").innerHTML = `<div class="fb good"><i class="ti ti-check"></i> Gesendet!</div>`;
+      setTimeout(() => resolve(wrong), 700);
+    };
   });
 }
 
@@ -861,7 +941,7 @@ function chapterEnd(n) {
     <div class="q" style="margin-top:16px">Mission im echten Leben</div><div class="en">Pick one for today. It's how the game leaves the screen.</div>
     <div class="opts">${C.missions.map((m) => `<label class="opt" style="cursor:pointer"><input type="checkbox" data-m="${m.id}" ${P.missions[m.id] ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--ok)"><span>${m.de}<div class="en">${m.en}</div></span></label>`).join("")}</div>
     <div class="row"><button class="btn pri" id="fw" style="flex:1"><i class="ti ti-repeat"></i> Wörter üben</button><a class="btn" href="../german/" style="flex:1;text-decoration:none"><i class="ti ti-school"></i> Trainingsraum</a></div>
-    ${next ? `<button class="btn pri big" id="fnext" style="margin-top:12px"><i class="ti ti-player-play"></i> Weiter: Kapitel ${next.n} · ${next.title}</button>` : `<div class="fb tip" style="margin-top:12px"><i class="ti ti-hourglass"></i> Kapitel 4 kommt bald.</div>`}
+    ${next ? `<button class="btn pri big" id="fnext" style="margin-top:12px"><i class="ti ti-player-play"></i> Weiter: Kapitel ${next.n} · ${next.title}</button>` : `<div class="fb tip" style="margin-top:12px"><i class="ti ti-hourglass"></i> Kapitel ${n + 1} kommt bald.</div>`}
     <div class="en" style="text-align:center;margin-top:8px">${mins} Min. gespielt</div>`;
   if (next) $("#fnext").onclick = () => { closePanel(); startChapter(next.n); };
   b.querySelectorAll("[data-m]").forEach((x) => (x.onchange = () => { P.missions[x.dataset.m] = x.checked ? dayKey() : null; save(); }));
@@ -914,9 +994,8 @@ function openSettings() {
 
 // ---------- start ----------
 function areaForStep() {
-  const ch = chapterOf(P.step);
-  if (ch === 2) return C2.areaFor(P.step);
-  if (ch === 3) return C3.areaFor(P.step);
+  const M = mod();
+  if (M) return M.areaFor(P.step);
   if (["start", "msg", "ticket", "validate", "ubahn"].includes(P.step)) return "station";
   if (P.step === "ride") return "ride";
   if (["shop", "schulz"].includes(P.step)) return "street";
@@ -930,16 +1009,22 @@ async function startChapter(n) {
     Object.assign(P, { step: "msg", f: {}, items: { water: 0, croissant: 0 }, clues: {}, started: Date.now() });
     save(); await fadeTo(() => go("station")); setTimeout(() => receive("welcome"), 900); return;
   }
+  const [step, area, msg] = CH[n - 1].start;
   P[`c${n}`] = {};
-  P.step = n === 2 ? "c2_msg" : "c3_msg";
+  P.step = step;
   save();
-  await fadeTo(() => go(n === 2 ? "flat" : "office"));
-  setTimeout(() => receive(n === 2 ? "c2_welcome" : "c3_welcome"), 900);
+  await fadeTo(() => go(area));
+  setTimeout(() => receive(msg), 900);
 }
 let pick = 1;
 function showTitle() {
   const cur = chapterOf(P.step);
   pick = isEnd(P.step) && cur < CH.length ? cur + 1 : cur;
+  // never played but chapters marked done (e.g. from the German board): start at the first open one
+  if (P.step === "start") pick = (CH.find((c) => !P.done[c.n]) || CH[0]).n;
+  // ?ch=N from the German board picks that chapter
+  const q = +new URLSearchParams(location.search).get("ch");
+  if (q >= 1 && q <= CH.length) pick = q;
   const t = $("#title");
   t.innerHTML = `<div class="tcard"><div class="thero"><div class="k" id="tk"></div><h1 id="th"></h1><p id="tp"></p></div>
     <div class="tbody">
@@ -959,7 +1044,7 @@ function drawTitle() {
   $("#th").textContent = `Berlin: ${C.title}`;
   $("#tp").textContent = C.sub;
   $("#tch").innerHTML = CH.map((c) => {
-    const open = c.n === 1 || P.done[c.n - 1] || c.n === cur;
+    const open = true; // every chapter can be picked
     const on = c.n === pick;
     return `<button class="chip" data-ch="${c.n}" ${open ? "" : "disabled"} style="${on ? "background:var(--i);border-color:var(--i);color:#fff" : open ? "" : "opacity:.45"}"><i class="ti ${P.done[c.n] ? "ti-circle-check" : open ? "ti-player-play" : "ti-lock"}"></i> ${c.n}. ${c.title}</button>`;
   }).join("");
@@ -982,8 +1067,9 @@ async function start() {
   badge();
   W.player.frozen = false;
   W.lockMouse();
+  if (location.search) history.replaceState(null, "", location.pathname);
   const cur = chapterOf(P.step);
-  if (pick !== cur || isEnd(P.step)) { await startChapter(pick); $("#c").focus(); return; }
+  if (pick !== cur || isEnd(P.step) || P.step === "start") { await startChapter(pick); $("#c").focus(); return; }
   if (P.step === "start") { P.step = "msg"; save(); setTimeout(() => receive("welcome"), 900); }
   const a = areaForStep();
   if (a === "ride") return ride();
@@ -1010,5 +1096,5 @@ async function boot() {
   t.addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#tgo").disabled && e.target.id !== "tgo") start(); });
 }
 // shared with ch2.js / ch3.js
-export { P, save, openPanel, closePanel, mc, talk, say, toast, sfx, gain, addWords, starHtml, fadeTo, go, renderGoal, wait, pref, nm, chapterEnd, startChapter, receive };
+export { P, save, openPanel, closePanel, mc, talk, say, toast, sfx, gain, addWords, starHtml, fadeTo, go, renderGoal, wait, pref, nm, chapterEnd, startChapter, receive, orderPuzzle, cloze, openPhone, down };
 boot();

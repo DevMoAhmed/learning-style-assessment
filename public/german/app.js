@@ -663,6 +663,30 @@ function runSession(tasks, { sec = "grammar", onFinish } = {}) {
   show();
 }
 
+// ---------- Berlin game: pick a chapter from the board ----------
+// The game saves in this browser (localStorage "berlin:save", same site), so the board can read and mark chapters.
+const BERLIN = [
+  { n: 1, title: "Ankunft", sub: "Ticket, U-Bahn, Späti, flat", level: "A1" },
+  { n: 2, title: "Anmeldung", sub: "Bürgeramt, form, waiting number", level: "A1" },
+  { n: 3, title: "Erster Arbeitstag", sub: "Office, du/Sie, stand-up", level: "A1–A2" },
+  { n: 4, title: "Das Konto", sub: "Bank, modal verbs, IBAN", level: "A2" },
+  { n: 5, title: "Der Kunde", sub: "Phone, formal e-mail, Perfekt", level: "A2" },
+];
+const berlinSave = () => { try { return JSON.parse(localStorage.getItem("berlin:save") || "{}"); } catch { return {}; } };
+const berlinDone = () => { const s = berlinSave(); return { ...(s.f?.done ? { 1: true } : {}), ...(s.done || {}) }; };
+function berlinToggle(n) {
+  const b = berlinSave(), done = { ...(b.done || {}) };
+  done[n] = !berlinDone()[n];
+  if (n === 1 && !done[1] && b.f) b.f = { ...b.f, done: false };
+  b.done = Object.fromEntries(Object.entries(done).filter(([, v]) => v));
+  localStorage.setItem("berlin:save", JSON.stringify(b));
+}
+function berlinCard() {
+  const done = berlinDone(), next = (BERLIN.find((c) => !done[c.n]) || BERLIN[0]).n;
+  return `<div class="card bgame"><div class="bhead"><span class="bico"><i class="ti ti-building-castle"></i></span><div><h2>Berlin game</h2><small>${Object.keys(done).length} of ${BERLIN.length} chapters done · pick any chapter</small></div><a class="btn main ci" href="../berlin/?ch=${next}"><i class="ti ti-player-play"></i>Play chapter ${next}</a></div>
+    <div class="bchs">${BERLIN.map((c) => `<div class="bch ${done[c.n] ? "done" : ""}"><a href="../berlin/?ch=${c.n}"><span class="num">${done[c.n] ? '<i class="ti ti-check"></i>' : c.n}</span><span><b>${esc(c.title)}</b><small>${esc(c.level)} · ${esc(c.sub)}</small></span></a><button class="mk" data-bch="${c.n}">${done[c.n] ? "Done · undo" : "Mark done"}</button></div>`).join("")}</div></div>`;
+}
+
 // ---------- views ----------
 const statTile = (cls, icon, big, small) => `<div class="stat ${cls}"><i class="ti ti-${icon}"></i><div><b>${esc(big)}</b><span>${esc(small)}</span></div></div>`;
 
@@ -711,7 +735,8 @@ const views = {
         ${statTile("cw", "cards", learned + " / " + WORDS.length, "words learned")}
         ${statTile("cm", "refresh", Object.keys(S.mistakes()).length, "mistakes to fix")}
         ${statTile("ci", "target-arrow", p.level || "—", "level · goal B1")}
-      </div>`;
+      </div>
+      ${berlinCard()}`;
   },
 
   words(unitId) {
@@ -865,6 +890,7 @@ function wire(name, arg) {
     on("#startNext", () => startStep(steps.find((s) => !s.done)));
     on("#shortDay", startShort);
     on("#skipLevel", () => store.set("profile", { ...S.profile(), level: "A1" }));
+    $$("[data-bch]").forEach((b) => (b.onclick = () => { berlinToggle(+b.dataset.bch); route(); }));
     $$("[data-step]").forEach((el) => {
       const go = () => { const s = steps.find((x) => x.k === el.dataset.step); if (s.tasks.length) startStep(s); else toast("Nothing to do in this step today."); };
       el.onclick = go;

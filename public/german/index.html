@@ -124,6 +124,22 @@ h1,h2,h3{margin:0;letter-spacing:-.01em}
 .stat b{display:block;font-size:21px}
 .stat span{font-size:13px;color:var(--muted)}
 
+/* today: Berlin game chapter board */
+.bgame{margin-top:20px}
+.bhead{display:flex;align-items:center;gap:14px;margin-bottom:14px;flex-wrap:wrap}
+.bhead h2{font-size:20px} .bhead small{color:var(--muted);font-size:13px}
+.bhead .btn{margin-left:auto}
+.bico{width:48px;height:48px;border-radius:16px;background:var(--i2);color:var(--i3);display:grid;place-items:center;font-size:26px;flex:none}
+.bchs{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.bch{background:var(--soft);border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:8px;border:3px solid transparent}
+.bch:hover{border-color:var(--i2)}
+.bch a{display:flex;gap:10px;align-items:center;color:inherit;text-decoration:none}
+.bch .num{width:34px;height:34px;border-radius:50%;background:var(--i);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.bch b{display:block;font-size:16px} .bch small{display:block;color:var(--muted);font-size:12.5px}
+.bch.done .num{background:var(--ok)}
+.bch .mk{align-self:flex-start;border:0;border-radius:12px;padding:5px 10px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;background:var(--card);color:var(--muted)}
+.bch.done .mk{background:var(--ok2);color:var(--ok3)}
+
 /* section pages */
 .banner{background:var(--c2);border-radius:28px;padding:24px 28px;display:flex;gap:20px;align-items:center;margin-bottom:20px}
 .banner .ico{width:64px;height:64px;font-size:32px;border-radius:20px;background:var(--c);color:#fff}

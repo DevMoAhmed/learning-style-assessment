@@ -2,7 +2,7 @@
 import * as W from "./world.js";
 import * as S4 from "./story4.js";
 import { $, esc } from "../engine/util.js";
-import { P, save, openPanel, closePanel, mc, talk, say, toast, sfx, gain, addWords, starHtml, fadeTo, go, renderGoal, wait, pref, nm, chapterEnd, receive, orderPuzzle, cloze, openPhone, down } from "./main.js";
+import { P, save, openPanel, closePanel, mc, talk, talkStars, say, toast, sfx, gain, addWords, starHtml, fadeTo, go, renderGoal, wait, pref, nm, chapterEnd, receive, orderPuzzle, cloze, openPhone, down } from "./main.js";
 
 export const STEPS = ["c4_msg", "c4_docs", "c4_empfang", "c4_berater", "c4_konto", "c4_atm", "c4_mail", "c4_done"];
 const st = () => (P.c4 ||= {});
@@ -48,7 +48,7 @@ function packDocs() {
   const b = openPanel({ icon: "ti-backpack", title: "Deine Papiere", sub: "Was brauchst du für die Bank?", color: "m", wide: true });
   let wrong = 0;
   const draw = (fb = "") => {
-    b.innerHTML = `<div class="en">Tipp auf alles, was du mitnehmen musst. Lies nochmal Sabines Nachricht, wenn du unsicher bist.</div>
+    b.innerHTML = `<div class="mut">Tipp auf alles, was du mitnehmen musst. Lies nochmal Sabines Nachricht, wenn du unsicher bist.</div>
       <div class="opts" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr));display:grid;gap:8px;margin-top:10px">${D.items.map((it, i) => `<button class="opt" data-i="${i}" style="${pick.has(it.id) ? "border-color:var(--ok);background:var(--ok2)" : ""}"><i class="ti ${pick.has(it.id) ? "ti-square-check" : it.icon}"></i>${esc(it.de)}</button>`).join("")}</div>
       <button class="btn pri big" id="dgo" style="margin-top:12px"><i class="ti ti-backpack"></i> Einpacken (${pick.size})</button><div id="dfb">${fb}</div>`;
     b.querySelectorAll("[data-i]").forEach((x) => (x.onclick = () => { const it = D.items[+x.dataset.i]; pick.has(it.id) ? pick.delete(it.id) : (pick.add(it.id), say(it.de)); draw(); }));
@@ -80,14 +80,14 @@ async function empfang() {
   if (P.step !== "c4_empfang") return line("Herr Yılmaz", "yilmaz", P.step === "c4_berater" ? "Frau Neumann wartet: hinten rechts, Beratung 2." : "Einen schönen Tag noch!");
   const ok = await talk(S4.YILMAZ, npc("yilmaz"));
   if (!ok) return;
-  P.stars.c4_empfang = 3; P.step = "c4_berater"; save(); gain(15); addWords("c4_empfang"); renderGoal();
+  P.stars.c4_empfang = talkStars(); P.step = "c4_berater"; save(); gain(15); addWords("c4_empfang"); renderGoal();
 }
 async function advisor() {
   if (P.step === "c4_empfang") return line("Frau Neumann", "neumann", "Guten Tag! Bitte melden Sie sich zuerst am Empfang.");
   if (P.step === "c4_berater") {
     const ok = await talk(S4.NEUMANN, npc("neumann"));
     if (!ok) return;
-    P.stars.c4_berater = 3; P.step = "c4_konto"; save(); gain(20); addWords("c4_berater");
+    P.stars.c4_berater = talkStars(); P.step = "c4_konto"; save(); gain(20); addWords("c4_berater");
   }
   if (P.step === "c4_konto") return kontoFlow();
   line("Frau Neumann", "neumann", P.step === "c4_atm" ? "Der Geldautomat ist vorne rechts. Viel Erfolg!" : "Auf Wiedersehen und alles Gute!");
@@ -116,7 +116,7 @@ async function kontoFlow() {
   wrong += Math.floor(pw / 2);
   // 3. contract + signature
   const C = S4.CONTRACT;
-  b.insertAdjacentHTML("beforeend", `<div class="q" style="margin-top:18px">3. Der Vertrag</div><div class="paper">${C.rows.map(([k, v]) => `<div style="display:flex;justify-content:space-between;gap:14px;border-bottom:1px dashed #d6d3d1;padding:6px 0"><span class="en" style="margin:0">${k}</span><b>${esc(nm(v))}</b></div>`).join("")}<div id="sig" style="margin-top:12px;min-height:34px;border-bottom:2px solid #1f2937;font-family:'Segoe Script','Brush Script MT',cursive;font-size:24px"></div><div class="en" style="margin:2px 0 0">Unterschrift</div></div><div id="kc"></div>`);
+  b.insertAdjacentHTML("beforeend", `<div class="q" style="margin-top:18px">3. Der Vertrag</div><div class="paper">${C.rows.map(([k, v]) => `<div style="display:flex;justify-content:space-between;gap:14px;border-bottom:1px dashed #d6d3d1;padding:6px 0"><span class="mut" style="margin:0">${k}</span><b>${esc(nm(v))}</b></div>`).join("")}<div id="sig" style="margin-top:12px;min-height:34px;border-bottom:2px solid #1f2937;font-family:'Segoe Script','Brush Script MT',cursive;font-size:24px"></div><div class="mut" style="margin:2px 0 0">Unterschrift</div></div><div id="kc"></div>`);
   down();
   wrong += await mc($("#kc"), C.q);
   await new Promise((res) => {
@@ -127,7 +127,7 @@ async function kontoFlow() {
   // 4. IBAN by ear: two hidden blocks
   const I = S4.IBAN_READ, parts = S4.IBAN.split(" ");
   const inp = (i) => `<input class="in" data-ib="${i}" inputmode="numeric" maxlength="4" style="width:76px;display:inline-block;padding:4px 6px;font:inherit;text-align:center" placeholder="····">`;
-  b.insertAdjacentHTML("beforeend", `<div class="q" style="margin-top:18px">4. Deine IBAN</div><div class="en">Frau Neumann liest deine IBAN vor. Hör zu und schreib die fehlenden Zahlen. Deutsche lesen Zahlen oft in Paaren: „neunzehn achtunddreißig“ = 19 38.</div>
+  b.insertAdjacentHTML("beforeend", `<div class="q" style="margin-top:18px">4. Deine IBAN</div><div class="mut">Frau Neumann liest deine IBAN vor. Hör zu und schreib die fehlenden Zahlen. Deutsche lesen Zahlen oft in Paaren: „neunzehn achtunddreißig“ = 19 38.</div>
     <div class="paper" style="font-family:ui-monospace,Consolas,monospace;font-size:19px;letter-spacing:1px;margin-top:8px">${parts[0]} ${parts[1]} ${parts[2]} ${inp(0)} ${inp(1)} ${parts[5]}</div>
     <div class="row" style="margin-top:8px"><button class="btn" id="irep"><i class="ti ti-volume"></i> Nochmal</button><button class="btn" id="islow"><i class="ti ti-turtle"></i> Einzeln, langsam</button><button class="btn pri" id="iok"><i class="ti ti-check"></i> Prüfen</button></div><div id="ifb"></div>`);
   down();
@@ -161,7 +161,7 @@ async function kontoFlow() {
 function keypad(root, { title, sub = "", onDone, check }) {
   let v = "";
   const draw = (err = "") => {
-    root.innerHTML = `<h3>${title}</h3>${sub ? `<div class="en" style="color:#94A3B8">${sub}</div>` : ""}<div class="lcd" style="margin-top:10px;justify-content:center;letter-spacing:10px;font-size:26px">${"●".repeat(v.length)}${"○".repeat(4 - v.length)}</div>
+    root.innerHTML = `<h3>${title}</h3>${sub ? `<div class="mut" style="color:#94A3B8">${sub}</div>` : ""}<div class="lcd" style="margin-top:10px;justify-content:center;letter-spacing:10px;font-size:26px">${"●".repeat(v.length)}${"○".repeat(4 - v.length)}</div>
       <div class="tb" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "Korr.", 0, "OK"].map((k) => `<button data-k="${k}" style="${k === "OK" ? "background:#15803d;color:#fff" : k === "Korr." ? "background:#f59e0b;color:#1f2937" : ""}">${k}</button>`).join("")}</div>${err ? `<div class="fb warn" style="margin-top:8px">${err}</div>` : ""}`;
     root.querySelectorAll("[data-k]").forEach((x) => (x.onclick = () => {
       const k = x.dataset.k;
@@ -184,14 +184,14 @@ function atm() {
   const scr = $("#am");
   const menu = () => {
     $("#afb").innerHTML = "";
-    scr.innerHTML = `<h3>Bitte wählen Sie</h3><div class="en" style="color:#94A3B8">Hauptmenü</div><div class="tb" style="margin-top:10px">${A.menu.map((m, i) => `<button data-i="${i}">${m.de}${done[m.id] ? " ✓" : ""}</button>`).join("")}</div>`;
+    scr.innerHTML = `<h3>Bitte wählen Sie</h3><div class="mut" style="color:#94A3B8">Hauptmenü</div><div class="tb" style="margin-top:10px">${A.menu.map((m, i) => `<button data-i="${i}">${m.de}${done[m.id] ? " ✓" : ""}</button>`).join("")}</div>`;
     scr.querySelectorAll("[data-i]").forEach((x) => (x.onclick = () => {
       const m = A.menu[+x.dataset.i];
       say(m.de);
       if (m.why) { wrong++; sfx.bad(); $("#afb").innerHTML = `<div class="fb warn">${m.why}</div>`; return; }
       if (m.id === "pin") return keypad(scr, { title: "Neue Geheimzahl", sub: "Bitte geben Sie eine neue PIN ein.", check: (v) => (v === S4.PIN.code ? "Die neue PIN muss anders sein als die alte." : ""), onDone: (v) => { newPin = v; keypad(scr, { title: "Neue Geheimzahl wiederholen", sub: "Bitte geben Sie die neue PIN noch einmal ein.", check: (w) => (w !== newPin ? "Die PINs sind nicht gleich. Nochmal." : ""), onDone: () => { done.pin = true; scr.innerHTML = `<h3>Ihre PIN wurde geändert.</h3>`; say("Ihre PIN wurde geändert."); setTimeout(menu, 1500); } }); } });
       if (m.id === "bal") {
-        scr.innerHTML = `<h3>Kontostand</h3><div class="lcd" style="margin-top:10px"><span>Konto Online · ${S4.IBAN.slice(-7)}</span><span>50,00 €</span></div><div class="en" style="color:#94A3B8">Startguthaben</div><div id="abq" style="margin-top:10px;background:#fff;border-radius:12px;padding:10px;color:#1f2937"></div>`;
+        scr.innerHTML = `<h3>Kontostand</h3><div class="lcd" style="margin-top:10px"><span>Konto Online · ${S4.IBAN.slice(-7)}</span><span>50,00 €</span></div><div class="mut" style="color:#94A3B8">Startguthaben</div><div id="abq" style="margin-top:10px;background:#fff;border-radius:12px;padding:10px;color:#1f2937"></div>`;
         return mc($("#abq"), A.bal, { speakQ: true }).then((w) => { wrong += w; done.bal = true; setTimeout(menu, 500); });
       }
       if (m.id === "end") {
@@ -209,7 +209,7 @@ function atm() {
     $("#ago").onclick = () => { closePanel(); openPhone(); };
   };
   // card in → old PIN → menu
-  scr.innerHTML = `<h3>Willkommen bei der Spreebank</h3><div class="en" style="color:#94A3B8">Bitte stecken Sie Ihre Karte ein.</div><div class="tb" style="margin-top:10px"><button id="acard"><i class="ti ti-credit-card"></i> Karte einstecken</button></div>`;
+  scr.innerHTML = `<h3>Willkommen bei der Spreebank</h3><div class="mut" style="color:#94A3B8">Bitte stecken Sie Ihre Karte ein.</div><div class="tb" style="margin-top:10px"><button id="acard"><i class="ti ti-credit-card"></i> Karte einstecken</button></div>`;
   say("Bitte stecken Sie Ihre Karte ein.");
   $("#acard").onclick = () => { sfx.coin(); keypad(scr, { title: "Bitte Geheimzahl eingeben", sub: "PIN aus dem PIN-Brief", check: (v) => (v === S4.PIN.code ? "" : (wrong++, "Falsche Geheimzahl. Schau in den PIN-Brief.")), onDone: menu }); };
 }

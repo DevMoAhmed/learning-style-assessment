@@ -2,7 +2,7 @@
 import * as W from "./world.js";
 import * as S3 from "./story3.js";
 import { $, esc } from "../engine/util.js";
-import { P, save, openPanel, closePanel, mc, talk, say, toast, sfx, gain, addWords, starHtml, fadeTo, renderGoal, wait, pref, nm, chapterEnd, receive, orderPuzzle } from "./main.js";
+import { P, save, openPanel, closePanel, mc, talk, talkStars, say, toast, sfx, gain, addWords, starHtml, fadeTo, renderGoal, wait, pref, nm, chapterEnd, receive, orderPuzzle } from "./main.js";
 
 export const STEPS = ["c3_msg", "c3_reception", "c3_lena", "c3_desk", "c3_coffee", "c3_meeting", "c3_done"];
 const st = () => (P.c3 ||= {});
@@ -39,7 +39,7 @@ async function reception() {
   if (P.step !== "c3_reception") return line("Frau Brandt", "brandt", "Einen schönen ersten Tag!");
   const ok = await talk(S3.BRANDT, npc("brandt"));
   if (!ok) return;
-  P.stars.c3_reception = 3; P.step = "c3_lena"; save(); gain(20); addWords("c3_reception");
+  P.stars.c3_reception = talkStars(); P.step = "c3_lena"; save(); gain(20); addWords("c3_reception");
   toast("+ Mitarbeiterausweis", "good"); renderGoal();
 }
 async function lena() {
@@ -48,7 +48,7 @@ async function lena() {
   if (P.step !== "c3_lena") return line("Lena", "lena", P.step === "c3_desk" ? "Lies bitte zuerst die E-Mail von der IT." : "Bis gleich im Meeting!");
   const ok = await talk(S3.LENA, npc("lena"));
   if (!ok) return;
-  P.stars.c3_lena = 3; P.step = "c3_desk"; save(); gain(25); addWords("c3_lena"); renderGoal();
+  P.stars.c3_lena = talkStars(); P.step = "c3_desk"; save(); gain(25); addWords("c3_lena"); renderGoal();
 }
 
 async function desk() {

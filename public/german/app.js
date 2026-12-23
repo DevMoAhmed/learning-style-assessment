@@ -674,6 +674,8 @@ const BERLIN = [
   { n: 3, title: "Erster Arbeitstag", sub: "Office, du/Sie, stand-up", level: "A1–A2" },
   { n: 4, title: "Das Konto", sub: "Bank, modal verbs, IBAN", level: "A2" },
   { n: 5, title: "Der Kunde", sub: "Phone, formal e-mail, Perfekt", level: "A2" },
+  { n: 6, title: "Der verschwundene Laptop", sub: "Detective case, weil, clues", level: "A2+" },
+  { n: 7, title: "Das Angebot", sub: "Server room, salary talk, roof party", level: "B1" },
 ];
 const berlinLocal = () => { try { return JSON.parse(localStorage.getItem("berlin:save") || "{}"); } catch { return {}; } };
 const berlinSave = () => (auth.currentUser ? mergeSaves(berlinLocal(), berlinStore.get("save")) : berlinLocal());

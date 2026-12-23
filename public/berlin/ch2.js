@@ -2,7 +2,7 @@
 import * as W from "./world.js";
 import * as S2 from "./story2.js";
 import { $, esc } from "../engine/util.js";
-import { P, save, openPanel, closePanel, mc, talk, say, toast, sfx, gain, addWords, starHtml, fadeTo, go, renderGoal, wait, pref, nm, chapterEnd, startChapter } from "./main.js";
+import { P, save, openPanel, closePanel, mc, talk, talkStars, say, toast, sfx, gain, addWords, starHtml, fadeTo, go, renderGoal, wait, pref, nm, chapterEnd, startChapter } from "./main.js";
 
 export const STEPS = ["c2_msg", "c2_docs", "c2_number", "c2_form", "c2_wait", "c2_clerk", "c2_read", "c2_done"];
 const st = () => (P.c2 ||= {});
@@ -45,7 +45,7 @@ export function objective() {
 }
 
 // ---------- flat: documents ----------
-const docRow = ([k, v]) => `<div style="display:flex;justify-content:space-between;gap:14px;border-bottom:1px dashed #d6d3d1;padding:6px 0"><span class="en" style="margin:0">${k}</span><b style="text-align:right">${esc(nm(v))}</b></div>`;
+const docRow = ([k, v]) => `<div style="display:flex;justify-content:space-between;gap:14px;border-bottom:1px dashed #d6d3d1;padding:6px 0"><span class="mut" style="margin:0">${k}</span><b style="text-align:right">${esc(nm(v))}</b></div>`;
 function checkDocs() {
   if (!st().pass || !st().wgb) return renderGoal();
   P.stars.c2_docs = Math.max(1, 3 - (st().docW || 0)); save(); gain(10); addWords("c2_docs");
@@ -97,7 +97,7 @@ async function fillForm() {
   if (after("c2_form")) return toast("Dein Formular ist schon fertig.");
   const F = S2.FORM;
   const b = openPanel({ icon: "ti-forms", title: F.title, sub: "Anmeldeformular · nur auf Deutsch", color: "w", wide: true });
-  b.innerHTML = `<div class="paper" style="font-size:14px"><b>Deine Papiere</b><div>Pass: Mansour, ${esc(nm("{name}"))} · ägyptisch · geb. 14.05.1999 in Kairo</div><div>Wohnungsgeberbestätigung: Adalbertstraße 12, 10999 Berlin · Einzug 18.12.2026</div><div class="en">Du bist nicht verheiratet.</div></div><div id="ff" style="margin-top:12px"></div><div id="fq" style="margin-top:12px"></div>`;
+  b.innerHTML = `<div class="paper" style="font-size:14px"><b>Deine Papiere</b><div>Pass: Mansour, ${esc(nm("{name}"))} · ägyptisch · geb. 14.05.1999 in Kairo</div><div>Wohnungsgeberbestätigung: Adalbertstraße 12, 10999 Berlin · Einzug 18.12.2026</div><div class="mut">Du bist nicht verheiratet.</div></div><div id="ff" style="margin-top:12px"></div><div id="fq" style="margin-top:12px"></div>`;
   const filled = [];
   const draw = (cur) => {
     $("#ff").innerHTML = `<div style="border:2px solid #cbd5e1;border-radius:14px;overflow:hidden">${F.fields.map((f, i) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 12px;border-top:${i ? "1px solid #e2e8f0" : "0"};background:${i === cur ? "#fef3c7" : "#fff"}"><span>${f.label}${pref.en ? ` <small style="color:#64748b">(${f.en})</small>` : ""}</span><b>${filled[i] ? esc(nm(f.opts[f.a])) : i === cur ? "?" : ""}</b></div>`).join("")}</div>`;
@@ -168,7 +168,7 @@ async function clerk() {
   if (P.step === "c2_done") return line("Auf Wiedersehen!");
   const ok = await talk(S2.BECKER, npc);
   if (!ok) return;
-  P.stars.c2_clerk = 3; P.step = "c2_read"; save(); gain(25); addWords("c2_clerk");
+  P.stars.c2_clerk = talkStars(); P.step = "c2_read"; save(); gain(25); addWords("c2_clerk");
   readMelde();
 }
 async function readMelde() {

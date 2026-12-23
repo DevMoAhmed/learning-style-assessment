@@ -2,7 +2,7 @@
 import * as W from "./world.js";
 import * as S5 from "./story5.js";
 import { $, esc } from "../engine/util.js";
-import { P, save, openPanel, closePanel, mc, talk, say, toast, sfx, gain, addWords, starHtml, fadeTo, renderGoal, wait, pref, nm, chapterEnd, orderPuzzle, cloze, down } from "./main.js";
+import { P, save, openPanel, closePanel, mc, talk, talkStars, say, toast, sfx, gain, addWords, starHtml, fadeTo, renderGoal, wait, pref, nm, chapterEnd, orderPuzzle, cloze, down } from "./main.js";
 
 export const STEPS = ["c5_msg", "c5_call", "c5_mail", "c5_chart", "c5_murat", "c5_present", "c5_done"];
 const after = (s) => STEPS.indexOf(P.step) > STEPS.indexOf(s);
@@ -63,7 +63,7 @@ async function call() {
   const ok = await talk(S5.CALL, null);
   if (!ok) return;
   const n = openPanel({ icon: "ti-notes", title: "Deine Notizen", sub: "Was hat Herr Albrecht gesagt?", color: "w", closable: false });
-  n.innerHTML = `<div class="en">Ohne Text: Was weißt du noch?</div><div id="nq"></div>`;
+  n.innerHTML = `<div class="mut">Ohne Text: Was weißt du noch?</div><div id="nq"></div>`;
   for (const q of S5.NOTES) { const box = document.createElement("div"); box.style.marginTop = "12px"; $("#nq").appendChild(box); wrong += await mc(box, q); }
   P.stars.c5_call = Math.max(1, 3 - wrong); P.step = "c5_mail"; save(); gain(25); addWords("c5_call");
   $("#nq").insertAdjacentHTML("beforeend", `<div class="ticket" style="margin-top:12px"><b>Notiz</b> · Grünwerk · <b>14:30 Uhr</b> (halb drei) · 2 Personen · Raum Spree</div>${starHtml(P.stars.c5_call)}<button class="btn pri big" id="ngo5" style="margin-top:10px">Jetzt die E-Mail schreiben</button>`);
@@ -72,7 +72,7 @@ async function call() {
 async function mail() {
   const M = S5.MAIL;
   const b = openPanel({ icon: "ti-mail", title: "Neue E-Mail", sub: `An: ${M.to}`, color: "w", wide: true });
-  b.innerHTML = `<div class="en">Betreff: <b>${M.subject}</b>. Formell schreiben: Herr Albrecht ist ein Kunde (Sie).</div><div id="mc5"></div>`;
+  b.innerHTML = `<div class="mut">Betreff: <b>${M.subject}</b>. Formell schreiben: Herr Albrecht ist ein Kunde (Sie).</div><div id="mc5"></div>`;
   const wrong = await cloze($("#mc5"), M.parts);
   P.stars.c5_mail = Math.max(1, 3 - wrong); P.step = "c5_chart"; save(); gain(20); addWords("c5_mail");
   $("#mc5").insertAdjacentHTML("beforeend", `${starHtml(P.stars.c5_mail)}<div class="fb tip"><i class="ti ti-presentation"></i> Jetzt die Präsentation vorbereiten: Whiteboard an der linken Wand.</div><button class="btn pri big" id="mgo5" style="margin-top:10px">Weiter</button>`);
@@ -110,7 +110,7 @@ async function murat() {
   if (P.step !== "c5_murat") return line("Murat", "murat", after("c5_murat") ? "Viel Glück! Du schaffst das!" : "Hey! Ich hab gerade viel zu tun. Bis später!");
   const ok = await talk(S5.MURAT, npc("murat"));
   if (!ok) return;
-  P.stars.c5_murat = 3; P.step = "c5_present"; save(); gain(20); addWords("c5_murat");
+  P.stars.c5_murat = talkStars(); P.step = "c5_present"; save(); gain(20); addWords("c5_murat");
   await fadeTo(async () => { W.officeStage("client"); renderGoal(); });
   toast("14:30: Frau Lindner und Herr Albrecht sind da!", "good");
 }

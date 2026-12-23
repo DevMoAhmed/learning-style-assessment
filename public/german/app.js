@@ -5,6 +5,7 @@ import { gradeText, wordDiff, keywordHits, sim, clean } from "../engine/grade.js
 import { review, buildQueue, LEARNED_BOX } from "../engine/srs.js";
 import { speak, canSpeak, canListen, listen, listenError, record, voicesFor } from "../engine/speech.js";
 import { createStore, signIn, signOutUser, onUser, authMessage, auth } from "../engine/store.js";
+import { mergeSaves } from "../berlin/sync.js";
 import { UNITS } from "./data/words.js";
 import { TOPICS } from "./data/grammar.js";
 import { DRILLS, SHADOW } from "./data/speak.js";
@@ -14,6 +15,7 @@ import { PLACEMENT } from "./data/placement.js";
 const LANG = "de-DE";
 const LEVELS = ["A1", "A2", "B1"];
 const store = createStore("de");
+const berlinStore = createStore("berlin"); // Berlin game save, synced with the same Google sign-in
 
 const WORDS = UNITS.flatMap((u) => u.words.map((w) => ({ ...w, unit: u.id })));
 const WORD = Object.fromEntries(WORDS.map((w) => [w.id, w]));
@@ -125,7 +127,7 @@ function renderHeader() {
 }
 store.onStatus(renderHeader);
 $("#authBtn").onclick = async () => {
-  if (auth.currentUser) { await store.flush(); await signOutUser(); return; }
+  if (auth.currentUser) { await Promise.all([store.flush(), berlinStore.flush()]); await signOutUser(); return; }
   try { await signIn(); } catch (e) { const m = authMessage(e.code); if (m) toast(m); }
 };
 $("#themeBtn").onclick = () => {
@@ -138,13 +140,14 @@ $("#themeBtn").onclick = () => {
 let inSession = false;
 let endSession = null;
 onUser(async (user) => {
-  await store.attach(user?.uid);
+  await Promise.all([store.attach(user?.uid), berlinStore.attach(user?.uid)]);
   if (user && store.guestCount() > 0 &&
       confirm("You practised on this device before signing in. Move that progress into your account?")) store.importGuest();
   renderHeader();
   if (!inSession) route();
 });
 store.onChange(() => { renderHeader(); if (!inSession) route(); });
+berlinStore.onChange(() => { if (!inSession && (location.hash.slice(1) || "today") === "today") route(); });
 
 // ---------- exercise building blocks ----------
 function umlautKeys(input) {
@@ -672,14 +675,16 @@ const BERLIN = [
   { n: 4, title: "Das Konto", sub: "Bank, modal verbs, IBAN", level: "A2" },
   { n: 5, title: "Der Kunde", sub: "Phone, formal e-mail, Perfekt", level: "A2" },
 ];
-const berlinSave = () => { try { return JSON.parse(localStorage.getItem("berlin:save") || "{}"); } catch { return {}; } };
-const berlinDone = () => { const s = berlinSave(); return { ...(s.f?.done ? { 1: true } : {}), ...(s.done || {}) }; };
+const berlinLocal = () => { try { return JSON.parse(localStorage.getItem("berlin:save") || "{}"); } catch { return {}; } };
+const berlinSave = () => (auth.currentUser ? mergeSaves(berlinLocal(), berlinStore.get("save")) : berlinLocal());
+const berlinDone = () => { const s = berlinSave(), d = { ...(s.f?.done ? { 1: true } : {}), ...(s.done || {}) }; return Object.fromEntries(Object.entries(d).filter(([, v]) => v)); };
 function berlinToggle(n) {
-  const b = berlinSave(), done = { ...(b.done || {}) };
-  done[n] = !berlinDone()[n];
-  if (n === 1 && !done[1] && b.f) b.f = { ...b.f, done: false };
-  b.done = Object.fromEntries(Object.entries(done).filter(([, v]) => v));
+  const b = berlinSave(), on = !berlinDone()[n];
+  b.done = { ...(b.done || {}), [n]: on }; // false (not deleted) so an undo also wins on other devices
+  if (n === 1 && !on && b.f) b.f = { ...b.f, done: false };
+  b.at = Date.now();
   localStorage.setItem("berlin:save", JSON.stringify(b));
+  if (auth.currentUser) berlinStore.set("save", b);
 }
 function berlinCard() {
   const done = berlinDone(), next = (BERLIN.find((c) => !done[c.n]) || BERLIN[0]).n;

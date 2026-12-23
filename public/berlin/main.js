@@ -13,6 +13,7 @@ import { $, esc, shuffle, dayKey } from "../engine/util.js";
 import { gradeText, keywordHits } from "../engine/grade.js";
 import { review, isDue } from "../engine/srs.js";
 import { speak, canListen, listen, listenError } from "../engine/speech.js";
+import { mergeSaves, addProgress } from "./sync.js";
 
 // ---------- save ----------
 const KEY = "berlin:save";
@@ -23,7 +24,62 @@ function load() {
   if (p.f.done) p.done = { ...p.done, 1: true }; // saves from before chapter 2 existed
   return p;
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch {} }
+function save() {
+  P.at = Date.now();
+  try { localStorage.setItem(KEY, JSON.stringify(P)); } catch {}
+  if (cloudUser) cloud.set("save", JSON.parse(JSON.stringify(P)));
+}
+
+// ---------- Google sync (same sign-in as the German app) ----------
+// Loaded lazily so the game still runs offline or if Firebase can't load.
+let cloud = null, cloudUser = null, cloudMod = null, worldReady = false;
+const onTitle = () => !$("#title").classList.contains("hidden");
+function replaceP(next) { for (const k of Object.keys(P)) delete P[k]; Object.assign(P, next); }
+function pullCloud() {
+  if (!cloudUser) return;
+  const c = cloud.get("save");
+  const merged = c ? (onTitle() ? mergeSaves(P, c) : addProgress(P, c)) : { ...P };
+  if (JSON.stringify(merged) !== JSON.stringify(P)) {
+    replaceP(merged);
+    try { localStorage.setItem(KEY, JSON.stringify(P)); } catch {}
+    if (onTitle()) { showTitle(); wireGo(); }
+    else { $("#xpN").textContent = P.xp; }
+  }
+  if (JSON.stringify(c) !== JSON.stringify(P)) cloud.set("save", JSON.parse(JSON.stringify(P)));
+}
+function renderSync() {
+  const el = $("#tsync");
+  if (!el) return;
+  if (!cloudMod) { el.innerHTML = ""; return; }
+  if (!cloudUser) {
+    el.innerHTML = `<button class="btn" id="tsignin" style="margin:0 auto"><i class="ti ti-brand-google"></i> Mit Google anmelden · same progress on phone and laptop</button>`;
+    $("#tsignin").onclick = async () => {
+      try { await cloudMod.signIn(); } catch (e) { const m = cloudMod.authMessage(e.code); if (m) toast(m); }
+    };
+    return;
+  }
+  const st = cloud.status;
+  const [ic, txt] = st === "synced" ? ["ti-cloud-check", "Fortschritt mit Google synchronisiert"]
+    : st === "denied" ? ["ti-cloud-lock", "Cloud blockiert: nur auf diesem Gerät gespeichert"]
+    : st === "offline" ? ["ti-cloud-off", "Offline: auf diesem Gerät gespeichert"]
+    : ["ti-refresh", "Synchronisiere …"];
+  el.innerHTML = `<i class="ti ${ic}"></i> ${txt}`;
+}
+async function initCloud() {
+  try {
+    cloudMod = await import("../engine/store.js");
+    cloud = cloudMod.createStore("berlin");
+    cloud.onStatus(renderSync);
+    cloud.onChange((keys) => { if (!keys || keys.includes("save")) pullCloud(); });
+    cloudMod.onUser(async (u) => {
+      cloudUser = u || null;
+      await cloud.attach(u?.uid);
+      pullCloud();
+      renderSync();
+    });
+  } catch (e) { console.warn("Google sync unavailable", e); cloudMod = null; }
+  renderSync();
+}
 const pref = {
   get en() { return localStorage.getItem("berlin:en") !== "0"; },
   get rate() { return +(localStorage.getItem("berlin:rate") || 0.9); },
@@ -1032,11 +1088,19 @@ function showTitle() {
       <div class="feat"><div><i class="ti ti-walk" style="color:var(--w)"></i>Laufen & lesen</div><div><i class="ti ti-messages" style="color:var(--ok)"></i>Mit Menschen sprechen</div><div><i class="ti ti-puzzle" style="color:var(--g)"></i>Rätsel & Spiele</div><div><i class="ti ti-book" style="color:var(--m)"></i>Echte Texte</div></div>
       ${P.name ? "" : `<div class="field" style="margin:0"><label for="tn">Wie heißt du? <span class="en">(first name, used in the dialogs)</span></label><input class="in" id="tn" maxlength="30" autocomplete="off" placeholder="Vorname"></div>`}
       <div class="en" style="margin:0"><i class="ti ${hasKey() ? "ti-sparkles" : "ti-script"}"></i> ${hasKey() ? `Die Figuren sprechen mit Gemini (KI)${!localStorage.getItem("berlin:gemini") && envKey ? ", Key aus .env" : ""}.` : "Figuren: Skript. Für freie Gespräche: Gemini-Key in den Einstellungen."}</div>
+      <div class="en" id="tsync" style="margin:0;text-align:center"></div>
       <button class="btn pri big" id="tgo" disabled><i class="ti ti-player-play"></i> <span id="tgoT">Lade Berlin …</span></button>
       <div class="en" style="margin:0;text-align:center">${W.isTouch ? "Links: Joystick zum Gehen · Rechts wischen zum Schauen" : "W A S D gehen · einmal ins Bild klicken, dann schaut die Maus · E benutzen"}</div>
     </div></div>`;
   drawTitle();
+  renderSync();
   return t;
+}
+function wireGo() {
+  if (!worldReady) return;
+  $("#tgo").disabled = false;
+  $("#tgoT").textContent = goLabel();
+  $("#tgo").onclick = start;
 }
 function drawTitle() {
   const C = CH[pick - 1], cur = chapterOf(P.step);
@@ -1082,6 +1146,7 @@ async function boot() {
   W.player.frozen = true;
   setupControls();
   await loadEnvKey();
+  initCloud();
   const t = showTitle();
   try {
     await go("station");
@@ -1090,9 +1155,8 @@ async function boot() {
     $("#tgoT").textContent = "Fehler beim Laden. Seite neu laden.";
     return;
   }
-  $("#tgo").disabled = false;
-  $("#tgoT").textContent = goLabel();
-  $("#tgo").onclick = start;
+  worldReady = true;
+  wireGo();
   t.addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#tgo").disabled && e.target.id !== "tgo") start(); });
 }
 // shared with ch2.js / ch3.js

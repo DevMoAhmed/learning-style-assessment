@@ -129,7 +129,7 @@ async function kontoFlow() {
   const inp = (i) => `<input class="in" data-ib="${i}" inputmode="numeric" maxlength="4" style="width:76px;display:inline-block;padding:4px 6px;font:inherit;text-align:center" placeholder="····">`;
   b.insertAdjacentHTML("beforeend", `<div class="q" style="margin-top:18px">4. Deine IBAN</div><div class="mut">Frau Neumann liest deine IBAN vor. Hör zu und schreib die fehlenden Zahlen. Deutsche lesen Zahlen oft in Paaren: „neunzehn achtunddreißig“ = 19 38.</div>
     <div class="paper" style="font-family:ui-monospace,Consolas,monospace;font-size:19px;letter-spacing:1px;margin-top:8px">${parts[0]} ${parts[1]} ${parts[2]} ${inp(0)} ${inp(1)} ${parts[5]}</div>
-    <div class="row" style="margin-top:8px"><button class="btn" id="irep"><i class="ti ti-volume"></i> Nochmal</button><button class="btn" id="islow"><i class="ti ti-turtle"></i> Einzeln, langsam</button><button class="btn pri" id="iok"><i class="ti ti-check"></i> Prüfen</button></div><div id="ifb"></div>`);
+    <div class="row" style="margin-top:8px"><button class="btn" id="irep"><i class="ti ti-volume"></i> Nochmal</button><button class="btn" id="islow"><i class="ti ti-ear"></i> Einzeln, langsam</button><button class="btn pri" id="iok"><i class="ti ti-check"></i> Prüfen</button></div><div id="ifb"></div>`);
   down();
   let slow = 0, iw = 0;
   $("#irep").onclick = () => speak(I.say);

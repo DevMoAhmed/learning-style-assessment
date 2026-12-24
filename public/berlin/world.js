@@ -159,7 +159,7 @@ function nameTag(text, color = "#4f46e5") {
   const c = document.createElement("canvas");
   c.width = 512; c.height = 128;
   const g = c.getContext("2d");
-  g.font = "600 56px Lexend, Segoe UI, Arial";
+  let fs = 56; do { g.font = `600 ${fs}px Lexend, Segoe UI, Arial`; } while (g.measureText(text).width > 420 && (fs -= 4) > 24);
   const w = Math.min(500, g.measureText(text).width + 70);
   g.fillStyle = "rgba(255,255,255,.92)";
   g.beginPath(); g.roundRect((512 - w) / 2, 20, w, 88, 44); g.fill();
@@ -1287,6 +1287,36 @@ function addSpots(a) {
     addI(a, "obj:" + id, x, y, z, 1.7);
     spotTex ||= glowTex("rgba(94,234,212,1)", "rgba(20,184,166,0)");
     const s = glow(spotTex, 0.3, x, y, z); s.userData.y = y; a.group.add(s); a.spots[id] = s;
+  }
+}
+
+// Memory round: question marks at fixed places in the flat. A word stays visible once it has been recalled.
+export function setLoci(list) {
+  const a = areas.flat; if (!a.built) return;
+  if (a.loci) a.loci.removeFromParent();
+  a.loci = new THREE.Group(); a.group.add(a.loci);
+  a.interact = a.interact.filter((i) => !i.id.startsWith("loc:"));
+  for (const l of list) {
+    addI(a, "loc:" + l.i, l.x, l.y, l.z, 2);
+    if (!l.on) continue;
+    const t = nameTag(l.text, l.done ? "#166534" : "#5b21b6"); t.position.set(l.x, l.y, l.z); a.loci.add(t);
+    if (!l.done) { t.scale.set(1.5, 0.375, 1); spotTex ||= glowTex("rgba(94,234,212,1)", "rgba(20,184,166,0)"); const g = glow(spotTex, 0.9, l.x, l.y, l.z); a.loci.add(g); }
+  }
+}
+// Chapter 8: Karim, your cousin, goes everywhere with you.
+const GUEST = { station: [3.3, 0, -4.9, 0.6], spati: [-1.1, 0, 0.2, 0.5], amt: [1.0, 0, -1.3, 0.3], flat: [0.5, 0, -1.2, 0.1] };
+export function guest(where) {
+  for (const [name, [x, y, z, ry]] of Object.entries(GUEST)) {
+    const a = areas[name]; if (!a.built) continue;
+    const on = name === where;
+    if (on && !a.karim) {
+      a.karim = person({ char: "M_Casual_2", h: 1.77, tag: "Karim", tagColor: "#9a3412", tint: { Skin: "#b07a55" } });
+      a.karim.position.set(x, y, z); a.karim.rotation.y = ry; a.group.add(a.karim); addI(a, "karim", x, 1.2, z, 2);
+      a.karimCol = { minX: x - 0.25, maxX: x + 0.25, minZ: z - 0.25, maxZ: z + 0.25 };
+    }
+    if (!a.karim) continue;
+    a.karim.visible = on;
+    const i = a.colliders.indexOf(a.karimCol); if (on && i < 0) a.colliders.push(a.karimCol); else if (!on && i >= 0) a.colliders.splice(i, 1);
   }
 }
 

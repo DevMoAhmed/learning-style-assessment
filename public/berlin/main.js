@@ -7,22 +7,25 @@ import * as S4 from "./story4.js";
 import * as S5 from "./story5.js";
 import * as S6 from "./story6.js";
 import * as S7 from "./story7.js";
+import * as S8 from "./story8.js";
 import * as C2 from "./ch2.js";
 import * as C3 from "./ch3.js";
 import * as C4 from "./ch4.js";
 import * as C5 from "./ch5.js";
 import * as C6 from "./ch6.js";
 import * as C7 from "./ch7.js";
+import * as C8 from "./ch8.js";
+import * as B from "./brain.js";
 import { HUNT, HUNT_AREA } from "./hunt.js";
 import { $, esc, shuffle, dayKey } from "../engine/util.js";
 import { gradeText, keywordHits } from "../engine/grade.js";
-import { review, isDue } from "../engine/srs.js";
+import { isDue } from "../engine/srs.js";
 import { speak, canListen, listen, listenError } from "../engine/speech.js";
 import { mergeSaves, addProgress } from "./sync.js";
 
 // ---------- save ----------
 const KEY = "berlin:save";
-const fresh = () => ({ v: 1, step: "start", name: "", xp: 0, stars: {}, f: {}, items: { water: 0, croissant: 0 }, clues: {}, words: {}, cards: {}, msgs: [], unread: 0, missions: {}, started: Date.now(), done: {}, chStart: {}, c2: {}, c3: {}, c4: {}, c5: {}, c6: {}, c7: {} });
+const fresh = () => ({ v: 1, step: "start", name: "", xp: 0, stars: {}, f: {}, items: { water: 0, croissant: 0 }, clues: {}, words: {}, cards: {}, msgs: [], unread: 0, missions: {}, started: Date.now(), done: {}, chStart: {}, c2: {}, c3: {}, c4: {}, c5: {}, c6: {}, c7: {}, c8: {}, mem: {}, gram: {} });
 let P = load();
 function load() {
   let p; try { p = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { p = fresh(); }
@@ -118,9 +121,10 @@ const CH = [
   { ...S5.CHAPTER, steps: C5.STEPS, missions: S5.MISSIONS, doneSub: "Deine erste Präsentation auf Deutsch: geschafft!", icon: "ti-presentation", start: ["c5_msg", "office", "c5_welcome"] },
   { ...S6.CHAPTER, steps: C6.STEPS, missions: S6.MISSIONS, doneSub: "Fall gelöst! Der Laptop ist wieder da.", icon: "ti-search", start: ["c6_msg", "office", "c6_welcome"] },
   { ...S7.CHAPTER, steps: C7.STEPS, missions: S7.MISSIONS, doneSub: "Vom ersten Ticket bis zur Dachterrasse: Du bist angekommen.", icon: "ti-trophy", start: ["c7_msg", "office", "c7_welcome"] },
+  { ...S8.CHAPTER, steps: C8.STEPS, missions: S8.MISSIONS, doneSub: "Du hast Karim geholfen. Wer erklären kann, der kann es wirklich.", icon: "ti-users", start: ["c8_msg", "station", "c8_welcome"] },
 ];
 // Chapter modules (2+): each owns its steps, labels, objectives and interactions.
-const MODS = { 2: C2, 3: C3, 4: C4, 5: C5, 6: C6, 7: C7 };
+const MODS = { 2: C2, 3: C3, 4: C4, 5: C5, 6: C6, 7: C7, 8: C8 };
 const STEPS = CH.flatMap((c) => c.steps);
 const chapterOf = (step) => (CH.find((c) => c.steps.includes(step)) || CH[0]).n;
 const isEnd = (step) => CH.some((c) => c.steps[c.steps.length - 1] === step);
@@ -130,8 +134,8 @@ const before = (s) => STEPS.indexOf(P.step) < STEPS.indexOf(s);
 const userName = () => (P.name || "Alex").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "") + ".mansour";
 const nm = (s) => String(s).replaceAll("{name}", P.name || "Alex").replaceAll("{NAME}", (P.name || "Alex").toUpperCase()).replaceAll("{user}", userName());
 Object.assign(S.MESSAGES.welcome, { step: "msg", next: "ticket", star: "msg", words: "message", go: "Los geht's: zum Fahrkartenautomaten" });
-const MSG = { ...S.MESSAGES, ...S2.MESSAGES, ...S3.MESSAGES, ...S4.MESSAGES, ...S5.MESSAGES, ...S6.MESSAGES, ...S7.MESSAGES };
-const WORDS = { ...S.WORDS, ...S2.WORDS, ...S3.WORDS, ...S4.WORDS, ...S5.WORDS, ...S6.WORDS, ...S7.WORDS };
+const MSG = { ...S.MESSAGES, ...S2.MESSAGES, ...S3.MESSAGES, ...S4.MESSAGES, ...S5.MESSAGES, ...S6.MESSAGES, ...S7.MESSAGES, ...S8.MESSAGES };
+const WORDS = { ...S.WORDS, ...S2.WORDS, ...S3.WORDS, ...S4.WORDS, ...S5.WORDS, ...S6.WORDS, ...S7.WORDS, ...S8.WORDS };
 
 // ---------- small helpers ----------
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -201,12 +205,13 @@ function track(wrong) {
   if (combo >= 3) { const b = Math.min(10, combo); gain(b); badgePop(`${combo} richtig in Folge: +${b} XP`, "ti-flame"); }
   return wrong;
 }
+const newWord = () => ({ box: 1, due: dayKey(), last: "", seen: 0, lapses: 0, first: dayKey(), t: Date.now() });
 function addWords(key) {
   let n = 0;
   for (const w of WORDS[key] || []) {
     if (P.words[w.id]) continue;
     P.words[w.id] = { de: w.de, en: w.en };
-    P.cards[w.id] = { box: 1, due: dayKey(), last: "", seen: 0, lapses: 0 };
+    P.cards[w.id] = newWord();
     n++;
   }
   save(); badge();
@@ -293,12 +298,13 @@ function showPrompt(id) {
   const p = $("#prompt"), u = $("#useBtn");
   if (!id) { p.classList.add("hidden"); u.classList.add("hidden"); return; }
   const M = mod();
-  const [de, en] = id.startsWith("obj:") ? ["Was ist das?", "Name this thing"] : M?.label?.(id) || M?.LABEL?.[id] || LABEL[id] || [id, ""];
+  const [de, en] = id.startsWith("loc:") ? ["Was ist hier?", "What is here?"] : id.startsWith("obj:") ? ["Was ist das?", "Name this thing"] : M?.label?.(id) || M?.LABEL?.[id] || LABEL[id] || [id, ""];
   $("#promptT").innerHTML = `${de}${level() === "easy" && en ? ` <small>${en}</small>` : ""}`;
   if (isTouchUi()) u.classList.remove("hidden");
   p.classList.remove("hidden");
 }
 function objective() {
+  if (B.round.on) return B.roundGoal();
   const a = W.currentArea();
   const M = mod();
   if (M) return M.objective(a);
@@ -337,8 +343,9 @@ function renderGoal() {
   syncWorld();
   const o = objective();
   const C = CH[chapterOf(P.step) - 1], ss = C.steps.filter((x) => x !== "start").slice(0, -1), at = isEnd(P.step) ? ss.length : ss.indexOf(P.step);
-  $("#goalCh").textContent = `Kapitel ${C.n}`;
-  $("#goalSeg").innerHTML = ss.map((_, i) => `<i class="${i < at ? "ok" : i === at ? "now" : ""}"></i>`).join("");
+  const R = B.round;
+  $("#goalCh").textContent = R.on ? "Guten Morgen" : `Kapitel ${C.n}`;
+  $("#goalSeg").innerHTML = R.on ? R.items.map((_, i) => `<i class="${i < R.i ? "ok" : i === R.i ? "now" : ""}"></i>`).join("") : ss.map((_, i) => `<i class="${i < at ? "ok" : i === at ? "now" : ""}"></i>`).join("");
   if ($("#goalDe").textContent !== o.de) {
     $("#goalDe").textContent = o.de; $("#goalEn").classList.remove("on");
     const g = $("#goal"); g.classList.remove("pop"); void g.offsetWidth; g.classList.add("pop");
@@ -436,6 +443,7 @@ async function fadeTo(fn) {
 // ---------- interactions ----------
 W.hooks.onFocus = showPrompt;
 W.hooks.enabled = (id) => {
+  if (B.round.on || id.startsWith("loc:")) return B.roundOpen(id);
   if (id.startsWith("obj:")) return !P.words["o-" + id.slice(4)];
   const cur = mod();
   for (const C of [cur, ...Object.values(MODS).filter((m) => m !== cur)]) { const r = C?.enabled(id); if (r !== undefined) return r; }
@@ -444,7 +452,14 @@ W.hooks.enabled = (id) => {
   if (["note", "book", "clock", "laptop", "keybox", "schulz_flat"].includes(id)) return P.step === "escape" || P.step === "done";
   return true;
 };
-W.hooks.onUse = (id) => { showPrompt(null); if (id.startsWith("obj:")) return huntAsk(id.slice(4)); (mod()?.USE?.[id] || USE[id] || (() => {}))(); };
+W.hooks.onUse = async (id) => {
+  showPrompt(null);
+  if (id.startsWith("loc:")) return B.roundUse();
+  if (id.startsWith("obj:")) return huntAsk(id.slice(4));
+  const quiz = B.gateFor(id); // three quick recalls before the next story step
+  if (quiz) await B.gate(quiz);
+  (mod()?.USE?.[id] || USE[id] || (() => {}))();
+};
 // Word hunt: glowing things in every place. Pick the article, keep the word.
 function huntAsk(id) {
   const [art, noun, en] = HUNT[id];
@@ -456,7 +471,7 @@ function huntAsk(id) {
     if (x.dataset.a !== art) { wrong++; sfx.bad(); x.disabled = true; $("#hfb").innerHTML = `<div class="fb warn">Nicht „${x.dataset.a} ${noun}“. Versuch es nochmal.</div>`; return; }
     sfx.good(); say(`${art} ${noun}`); $("#hart").textContent = art;
     b.querySelectorAll("[data-a]").forEach((y) => (y.disabled = true));
-    P.words["o-" + id] = { de: `${art} ${noun}`, en }; P.cards["o-" + id] = { box: 1, due: dayKey(), last: "", seen: 0, lapses: 0 };
+    P.words["o-" + id] = { de: `${art} ${noun}`, en }; P.cards["o-" + id] = newWord();
     gain(wrong ? 2 : 5); track(wrong); badge();
     const a = W.currentArea(), all = HUNT_AREA[a] || [], got = all.filter((k) => P.words["o-" + k]).length;
     $("#hfb").innerHTML = `<div class="fb good"><i class="ti ti-check"></i> <b>${art} ${noun}</b>. Hier gefunden: ${got} von ${all.length}.</div>`;
@@ -528,12 +543,12 @@ function openPhone(tab = P.unread ? "msgs" : "msgs") {
   P.unread = 0; save(); badge();
   const due = Object.entries(P.cards).filter(([, c]) => isDue(c));
   const notes = mod()?.notes?.();
-  const head = `<div class="tabs"><button class="tab" data-t="msgs"><i class="ti ti-message"></i> Nachrichten</button>${notes ? `<button class="tab" data-t="notes"><i class="ti ti-notes"></i> Notizbuch</button>` : ""}<button class="tab" data-t="words"><i class="ti ti-notebook"></i> Wörter (${Object.keys(P.words).length})</button><button class="tab" data-t="learn"><i class="ti ti-repeat"></i> Üben${due.length ? ` (${due.length})` : ""}</button><button class="tab" data-t="prog"><i class="ti ti-chart-bar"></i> Fortschritt</button></div>`;
+  const head = `<div class="tabs"><button class="tab" data-t="msgs"><i class="ti ti-message"></i> Nachrichten</button>${notes ? `<button class="tab" data-t="notes"><i class="ti ti-notes"></i> Notizbuch</button>` : ""}<button class="tab" data-t="words"><i class="ti ti-notebook"></i> Wörter (${Object.keys(P.words).length})</button><button class="tab" data-t="learn"><i class="ti ti-brain"></i> Gedächtnis${due.length ? ` (${due.length})` : ""}</button><button class="tab" data-t="prog"><i class="ti ti-chart-bar"></i> Fortschritt</button></div>`;
   const b = openPanel({ icon: "ti-device-mobile", title: "Handy", sub: "Alles für deinen Tag in Berlin", color: "i", wide: true });
   b.insertAdjacentHTML("beforebegin", head);
   const show = (t) => {
     document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x.dataset.t === t));
-    if (t === "msgs") phoneMsgs(b); else if (t === "words") phoneWords(b); else if (t === "notes") b.innerHTML = notes; else if (t === "prog") phoneProg(b); else phoneLearn(b);
+    if (t === "msgs") phoneMsgs(b); else if (t === "words") phoneWords(b); else if (t === "notes") b.innerHTML = notes; else if (t === "prog") phoneProg(b); else B.phoneMemory(b, startPalace);
   };
   document.querySelectorAll(".tab").forEach((x) => (x.onclick = () => show(x.dataset.t)));
   show(tab);
@@ -567,27 +582,14 @@ function phoneProg(b) {
     <table class="tbl" style="margin-top:8px">${Object.entries(HUNT_AREA).map(([k, l]) => { const g = l.filter((x) => P.words["o-" + x]).length; return `<tr><td>${places[k]}</td><td style="text-align:right">${g === l.length ? `<i class="ti ti-circle-check" style="color:var(--ok)"></i> ` : ""}${g} von ${l.length}</td></tr>`; }).join("")}</table>`;
 }
 function phoneWords(b) {
-  const ws = Object.values(P.words);
-  b.innerHTML = ws.length ? `<div class="wl">${ws.map((w) => `<button class="wi" data-de="${esc(w.de)}"><b>${esc(w.de)}</b><span>${esc(w.en)}</span></button>`).join("")}</div>` : `<div class="mut">Neue Wörter kommen hierher, wenn du spielst.</div>`;
+  const ws = Object.entries(P.words), bar = (id) => { const n = B.strength(id); return `<i class="str" role="img" aria-label="${["", "frisch", "wächst", "sitzt fest"][n]}">${[1, 2, 3].map((i) => `<u class="${i <= n ? "on" : ""}"></u>`).join("")}</i>`; };
+  b.innerHTML = ws.length ? `<div class="mut" style="margin:0 0 8px">Die Balken zeigen, wie fest ein Wort sitzt.</div><div class="wl">${ws.map(([id, w]) => `<button class="wi" data-de="${esc(w.de)}"><b>${bar(id)}${esc(w.de)}</b><span>${esc(w.en)}</span></button>`).join("")}</div>` : `<div class="mut">Neue Wörter kommen hierher, wenn du spielst.</div>`;
   b.querySelectorAll("[data-de]").forEach((x) => (x.onclick = () => say(x.dataset.de)));
 }
-function phoneLearn(b) {
-  const due = shuffle(Object.entries(P.cards).filter(([, c]) => isDue(c)).map(([id]) => id));
-  if (!due.length) { b.innerHTML = `<div class="flash"><div class="fw"><i class="ti ti-circle-check"></i></div><div class="fe">Alles geübt für heute!</div></div>`; return; }
-  let i = 0;
-  const next = () => {
-    if (i >= due.length) { b.innerHTML = `<div class="flash"><div class="fw">Super!</div><div class="fe">${due.length} Wörter geübt.</div></div>`; gain(due.length); badge(); return; }
-    const id = due[i], w = P.words[id];
-    b.innerHTML = `<div class="en">${i + 1} / ${due.length} · Was heißt das?</div><div class="flash"><div class="fw">${esc(w.de)}</div><div class="fe hidden" id="fe">${esc(w.en)}</div></div><div class="row" id="fr"><button class="btn pri big" id="fs">Zeigen</button></div>`;
-    say(w.de);
-    $("#fs").onclick = () => {
-      $("#fe").classList.remove("hidden");
-      $("#fr").innerHTML = `<button class="btn" id="fa" style="flex:1"><i class="ti ti-repeat"></i> Nochmal</button><button class="btn pri" id="fg" style="flex:1;--c:var(--ok)"><i class="ti ti-check"></i> Gewusst</button>`;
-      $("#fa").onclick = () => { P.cards[id] = review(P.cards[id], "again"); due.push(id); save(); i++; next(); };
-      $("#fg").onclick = () => { P.cards[id] = review(P.cards[id], "good"); save(); i++; next(); };
-    };
-  };
-  next();
+async function startPalace() {
+  const back = W.currentArea(); closePanel();
+  await B.startRound();
+  await fadeTo(() => go(back));
 }
 
 // ---------- scene: ticket machine ----------
@@ -628,10 +630,10 @@ async function ticketMachine() {
   $("#tgo").onclick = closePanel;
 }
 function validator() {
-  const b = openPanel({ icon: "ti-stamp", title: "Entwerter", sub: "Fahrkarte reinstecken", color: "m" });
+  const b = openPanel({ icon: "ti-rubber-stamp", title: "Entwerter", sub: "Fahrkarte reinstecken", color: "m" });
   const now = new Date();
   const stamp = `${String(now.getDate()).padStart(2, "0")}.${String(now.getMonth() + 1).padStart(2, "0")}. 17:14 · Hbf`;
-  b.innerHTML = `<div class="ticket" id="tk"><b>Einzelfahrschein</b><br>Berlin AB · Regeltarif · 3,80 €</div><button class="btn pri big" id="ent" style="margin-top:14px"><i class="ti ti-stamp"></i> Fahrkarte entwerten</button>`;
+  b.innerHTML = `<div class="ticket" id="tk"><b>Einzelfahrschein</b><br>Berlin AB · Regeltarif · 3,80 €</div><button class="btn pri big" id="ent" style="margin-top:14px"><i class="ti ti-rubber-stamp"></i> Fahrkarte entwerten</button>`;
   $("#ent").onclick = () => {
     $("#tk").insertAdjacentHTML("beforeend", `<div class="stamp">${stamp}</div>`);
     sfx.coin(); setTimeout(sfx.good, 150);
@@ -780,11 +782,12 @@ async function gemini(system, hist) {
 }
 function personaPrompt(def) {
   const g = Object.entries(def.ai.goals).map(([k, v]) => `- ${k}: the player ${v}`).join("\n");
+  const wish = B.wishWords();
   return `You are ${def.ai.who}
 Scene: ${def.ai.scene}
 The player's first name is ${P.name || "Alex"}. They are ${def.ai.level || "an A1"} German learner.
 Rules: speak ONLY German at ${def.ai.level ? "A2" : "A1"} level. Max 2 short sentences, max 14 words each, everyday words. Use ${def.du ? "'du'" : "'Sie'"}. Stay in character, never mention AI or being a model. If the player writes English or something unclear, react like a real person in simple German ("Wie bitte?") and steer them with a tiny hint.
-Goals the player must reach (track them):
+${wish.length ? `The player is trying to remember these words: ${wish.join(", ")}. If one fits the scene, ask or react so that the PLAYER needs it. Never say these words first and never mention this list.\n` : ""}Goals the player must reach (track them):
 ${g}
 Reply ONLY as JSON: {"say": German reply, "en": English translation of say, "fix": the player's last message rewritten as correct natural German if it had a mistake (else ""), "why": max 12 English words explaining the fix (else ""), "done": [ids of ALL goals reached so far], "end": true only after every goal is reached and you said goodbye, "ideas": [two short German sentences the player could say next]}`;
 }
@@ -838,10 +841,11 @@ function talk(def, npc, { afterOpen } = {}) {
       const n = Object.values(def.nodes).find((nd) => (nd.acceptGoals || []).some((g) => !st.goals.has(g))) || def.nodes[def.first];
       st.node = n; chips(shuffle([...n.replies]));
     };
-    async function send(input) {
+    async function send(input, own = false) {
       if (st.busy || st.done) return;
       const text = typeof input === "string" ? input.trim() : nm(input.de);
       if (!text) return;
+      if (own) B.wordsInTalk(text); // your own words count as remembered
       $("#sayIn").value = "";
       log.insertAdjacentHTML("beforeend", `<div class="bub me">${esc(text)}</div>`); scroll();
       tip("");
@@ -889,14 +893,14 @@ function talk(def, npc, { afterOpen } = {}) {
       await npcSay(st.node.say, st.node.en);
       chips(shuffle([...st.node.replies]));
     }
-    $("#send").onclick = () => send($("#sayIn").value);
-    $("#sayIn").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send($("#sayIn").value); } });
+    $("#send").onclick = () => send($("#sayIn").value, true);
+    $("#sayIn").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send($("#sayIn").value, true); } });
     const mic = $("#mic");
     if (!canListen()) mic.classList.add("hidden");
     mic.onclick = async () => {
       if (mic.classList.contains("rec")) return;
       mic.classList.add("rec");
-      try { const r = await listen({ onInterim: (t) => ($("#sayIn").value = t) }); mic.classList.remove("rec"); send(r.text); }
+      try { const r = await listen({ onInterim: (t) => ($("#sayIn").value = t) }); mic.classList.remove("rec"); send(r.text, true); }
       catch (e) { mic.classList.remove("rec"); tip(listenError(e.message), "warn"); }
     };
     drawGoals();
@@ -1121,16 +1125,19 @@ function finish() {
   P.step = "done"; P.f.done = true; save();
   chapterEnd(1);
 }
-function chapterEnd(n) {
+async function chapterEnd(n) {
   const C = CH[n - 1];
   P.done = { ...P.done, [n]: true }; save(); gain(50); sfx.win();
   renderGoal();
+  await B.finale(n);
+  await B.retell(n);
+  const fin = B.mem().fin[n];
   const keys = Object.keys(P.stars).filter((k) => chOfKey(k) === n);
   const total = keys.reduce((a, k) => a + P.stars[k], 0), max = keys.length * 3;
   const mins = Math.max(1, Math.round((Date.now() - (P.chStart?.[n] || P.started)) / 60000));
   const next = CH[n];
   const b = openPanel({ icon: C.icon, title: `Kapitel ${n} geschafft!`, sub: C.doneSub, color: "ok" });
-  b.innerHTML = `<div class="feat" style="grid-template-columns:repeat(3,1fr)"><div><i class="ti ti-star-filled" style="color:var(--m)"></i>${total}/${max} Sterne</div><div><i class="ti ti-notebook" style="color:var(--i)"></i>${Object.keys(P.words).length} Wörter</div><div><i class="ti ti-bolt" style="color:var(--ok)"></i>${P.xp} XP</div></div>
+  b.innerHTML = `<div class="feat" style="grid-template-columns:repeat(3,1fr)"><div><i class="ti ti-star-filled" style="color:var(--m)"></i>${total}/${max} Sterne</div><div><i class="ti ti-brain" style="color:var(--g)"></i>${fin ? `${fin[0]}/${fin[1]} im Kopf` : `${Object.keys(P.words).length} Wörter`}</div><div><i class="ti ti-bolt" style="color:var(--ok)"></i>${P.xp} XP</div></div>
     <div class="q" style="margin-top:16px">Mission im echten Leben</div><div class="en">Pick one for today. It's how the game leaves the screen.</div>
     <div class="opts">${C.missions.map((m) => `<label class="opt" style="cursor:pointer"><input type="checkbox" data-m="${m.id}" ${P.missions[m.id] ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--ok)"><span>${m.de}<div class="en">${m.en}</div></span></label>`).join("")}</div>
     <div class="row"><button class="btn pri" id="fw" style="flex:1"><i class="ti ti-repeat"></i> Wörter üben</button><a class="btn" href="../german/" style="flex:1;text-decoration:none"><i class="ti ti-school"></i> Trainingsraum</a></div>
@@ -1200,13 +1207,14 @@ async function startChapter(n) {
   P.chStart = { ...P.chStart, [n]: Date.now() };
   if (n === 1) {
     Object.assign(P, { step: "msg", f: {}, items: { water: 0, croissant: 0 }, clues: {}, started: Date.now() });
-    save(); await fadeTo(() => go("station")); setTimeout(() => receive("welcome"), 900); return;
+    save(); await fadeTo(() => go("station")); await B.pretest(1); setTimeout(() => receive("welcome"), 900); return;
   }
   const [step, area, msg] = CH[n - 1].start;
   P[`c${n}`] = {};
   P.step = step;
   save();
   await fadeTo(() => go(area));
+  await B.pretest(n);
   setTimeout(() => receive(msg), 900);
 }
 let pick = 1;
@@ -1265,12 +1273,16 @@ async function start() {
   W.player.frozen = false;
   W.lockMouse();
   if (location.search) history.replaceState(null, "", location.pathname);
+  B.rest();
+  if (B.roundDue()) await B.startRound(); // a new day starts with the memory round
   const cur = chapterOf(P.step);
   if (pick !== cur || isEnd(P.step) || P.step === "start") { await startChapter(pick); $("#c").focus(); return; }
   if (P.step === "start") { P.step = "msg"; save(); setTimeout(() => receive("welcome"), 900); }
   const a = areaForStep();
   if (a === "ride") return ride();
-  if (a !== "station") await fadeTo(() => go(a));
+  if (a !== W.currentArea()) await fadeTo(() => go(a));
+  const hello = CH[cur - 1].start?.[2] || "welcome"; // page was closed before the first message arrived
+  if (P.step === CH[cur - 1].steps.find((x) => x !== "start") && !P.msgs.includes(hello)) setTimeout(() => receive(hello), 900);
   renderGoal();
   $("#c").focus();
 }
@@ -1294,6 +1306,6 @@ async function boot() {
   t.addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#tgo").disabled && e.target.id !== "tgo") start(); });
 }
 // shared with ch2.js / ch3.js
-export { talkStars, track, subtitle, level, badgePop, phoneProg, P, save, openPanel, closePanel, mc, talk, say, toast, sfx, gain, addWords, starHtml, fadeTo, go, renderGoal, wait, pref, nm, chapterEnd, startChapter, receive, orderPuzzle, cloze, openPhone, down };
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__berlin = { get P() { return P; }, save, W, CH, MODS, go, renderGoal, startChapter, closePanel, openPhone, testMode() { test.fast = true; envKey = ""; } };
+export { test, badge, WORDS, chapterOf, objective, gemini, hasKey, talkStars, track, subtitle, level, badgePop, phoneProg, P, save, openPanel, closePanel, mc, talk, say, toast, sfx, gain, addWords, starHtml, fadeTo, go, renderGoal, wait, pref, nm, chapterEnd, startChapter, receive, orderPuzzle, cloze, openPhone, down };
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__berlin = { get P() { return P; }, save, W, CH, MODS, go, renderGoal, startChapter, closePanel, openPhone, B, objective, testMode(noGate = false) { test.fast = true; test.noGate = noGate; envKey = ""; } };
 boot();
